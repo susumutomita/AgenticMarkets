@@ -32,3 +32,25 @@ is published to an audience that can open it. It validates and settles in
 browser memory, and its signing keys live in that browser. Use the local
 Bloxchain execution or public testnet receipts, not the browser preview, as
 evidence of onchain governance.
+
+## TenkaCloud authoring pilot
+
+ProofDesk now has a concrete first buyer: the TenkaCloud course author. In
+the new pilot, a declarative private-subnet challenge is delivered against a
+separate buyer order. ProofDesk launches a digest-checked local Simulator,
+runs the AWS SDK against it, and signs the score and cleanup result. Both a
+valid and a plausible-but-wrong delivery are tested, and only the valid
+delivery is paid in the local ledger. See [pilot setup](../demo/tenkacloud/README.md).
+
+**Existing dependency and new work.** TenkaCloud Simulator existed before the
+event. The authoring pilot calls its public local EC2 APIs; the submission
+does not claim the simulator itself as new. The order/verification adapter,
+receipts and settlement are new. The track and prize eligibility for this
+use of an existing public dependency must be confirmed before selecting a prize.
+
+**AI disclosure.** ChatGPT assisted the ProofDesk prototype, implementation,
+tests, draft copy and initial private preview. The participant contributed the
+prize research commit, directed the project, and approved using TenkaCloud as
+the first buyer workflow. The present author delivery is an illustrative
+sample, not a claim of an autonomous AI run. The previous private AI-narrated
+preview must not be uploaded; use human narration for the submitted video.

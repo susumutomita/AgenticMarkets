@@ -52,3 +52,9 @@ with an ephemeral Ed25519 key generated in the browser. It is not a trusted
 third-party attestation, persistent ledger, or transaction on a blockchain.
 To inspect real local EVM receipts, run the separate Bloxchain demo above.
 Pass an optional second argument with a recorded MP4 to include the walkthrough.
+
+## TenkaCloud work-order pilot
+
+[Run the lab acceptance pilot](tenkacloud/README.md) to replay a correct and
+an incorrect delivery against an actual local TenkaCloud Simulator build.
+The sample fixture is an exercise-authoring proposal, not a catalog publication.
