@@ -1,56 +1,37 @@
-# ProofDesk — Agentic Markets submission draft
+# ProofDesk: Pay for a playable cloud exercise
 
-**Short description.** Hire agents for work you can verify. Release a reward only after a separate verifier checks the actual delivery.
+**Short description.** ProofDesk tests a cloud exercise before paying the author. Its first buyer is TenkaCloud: a new exercise only earns a reward if an independent check proves that the right action solves it and that the environment can be cleaned up.
 
-## The problem and the demo
+## The problem
 
-A distributed operations team orders a weekly report configuration from a worker agent. The buyer needs the same UTC schedule and the correct contact, and can spend no more than its budget. A message saying “done” is not evidence that the handoff is ready.
+AI can draft an exercise in minutes. A TenkaCloud course author still has to run it, try both wrong and right answers, and clean up before deciding whether it is usable. As more exercises are commissioned, that manual review becomes the bottleneck. A message saying “done” is not proof.
 
-ProofDesk turns that brief into a work order. In the browser, select a UTC or PST delivery, set the buyer's cap, and verify and settle. The decision is made against the delivered configuration. A valid delivery earns 125 demo credits; an invalid delivery refunds the buyer; an above-budget quote never starts. The work order, resulting balances and Ed25519-signed evidence are inspectable.
+## What we built and verified
 
-## Where Bloxchain matters
+The buyer sets the required subnet, the environment and a spending cap. The author submits a description and a reference action as declarative JSON; they cannot set the grading rule or approve payment. ProofDesk launches a fresh instance of the real TenkaCloud Simulator, uses the AWS SDK against loopback, then signs a receipt tied to the buyer order, the delivery and the exact Simulator executable.
 
-The separate Bloxchain proof uses a factory-minted governed account with distinct verifier (signer) and relay (execution) roles. The account permits a transfer call to the listed reward contract. That contract binds the accepted artifact hash, recipient and price and allows exactly one payout. The allowed transaction pays 125 non-redeemable test credits; the same governed account rejects the unlisted target and its payout remains zero. We check the SDK's inner result as well as the chain receipt and balances.
+| Delivery | Native SDK readback | Local test credits paid to the worker |
+| --- | --- | ---: |
+| Valid reference subnet | Starts at 0, wrong action still 0, correct action 100, cleanup verified | 125 |
+| Wrong reference subnet | Still 0 after the proposed solution, cleanup verified | 0; buyer refunded |
+| Quote above the cap | Does not start the Simulator | 0 |
 
-The **time-zone rejection and refund** are application verification and the SQLite ledger. The **unlisted destination rejection** is an EVM result. The browser's local proof runs actual transactions against Anvil, not public Sepolia. The worker and buyer are rule-based for this task; model inference and open-ended grading are not in the implementation.
+Try the [pilot and replay](../demo/tenkacloud/README.md). The checked-in author delivery is a sample, not evidence of live model inference. The pilot is not a native TenkaCloud Challenge catalog publication, a participant-console flow or a public-chain payment.
 
-## What's new during the hackathon
+## What the blockchain adds
 
-The initial public starter supplied repository tooling and guardrails. The work order, verification and settlement, Bloxchain SDK path and browser demo were built during the event. The first implementation, governed-account work, and product experience are tracked separately in Git.
+When the buyer and author do not share a trusted operator, onchain rules can limit where and how a relayer spends. The separate Bloxchain proof uses distinct verifier and relay roles. With the published SDK, the governed account on local Anvil executes the approved payout once and rejects an unlisted payout target. This uses the earlier report fixture and is not an onchain settlement of the TenkaCloud artifact. The browser-only demo of that earlier fixture is not chain evidence either.
 
-## Links and remaining submission evidence
+## What is new, what is reused
 
-- Source: https://github.com/susumutomita/AgenticMarkets
-- Setup and limitations: [demo README](../demo/README.md)
-- Sponsor feedback: [FEEDBACK.md](../FEEDBACK.md)
-- Public testnet account, allowed and rejected transaction URLs: **not yet verified; do not use local hashes here**.
-- Demo link: attach the final 2–4 minute video for the selected entry.
-- ParticleCS feedback form: **not yet submitted**. Only select the partner award after its public testnet evidence and required form are complete.
+The repository starter provided tooling. TenkaCloud Simulator was an existing public project and is used as the execution environment. The ProofDesk work order, separate grading adapter, signed receipt, local settlement and Bloxchain proof were built during the event. Confirm the selected track and the event’s treatment of the existing dependency before claiming prize eligibility.
 
-A separately packaged browser-only preview is available for judging after it
-is published to an audience that can open it. It validates and settles in
-browser memory, and its signing keys live in that browser. Use the local
-Bloxchain execution or public testnet receipts, not the browser preview, as
-evidence of onchain governance.
+ChatGPT assisted with implementation, tests, submission copy and the private preview. The participant supplied the prize research commit and directed the choice of TenkaCloud as the first buyer workflow. Document any additional human and AI contributions before submission. Do not submit the AI-narrated private preview.
 
-## TenkaCloud authoring pilot
+## Submission checklist
 
-ProofDesk now has a concrete first buyer: the TenkaCloud course author. In
-the new pilot, a declarative private-subnet challenge is delivered against a
-separate buyer order. ProofDesk launches a digest-checked local Simulator,
-runs the AWS SDK against it, and signs the score and cleanup result. Both a
-valid and a plausible-but-wrong delivery are tested, and only the valid
-delivery is paid in the local ledger. See [pilot setup](../demo/tenkacloud/README.md).
-
-**Existing dependency and new work.** TenkaCloud Simulator existed before the
-event. The authoring pilot calls its public local EC2 APIs; the submission
-does not claim the simulator itself as new. The order/verification adapter,
-receipts and settlement are new. The track and prize eligibility for this
-use of an existing public dependency must be confirmed before selecting a prize.
-
-**AI disclosure.** ChatGPT assisted the ProofDesk prototype, implementation,
-tests, draft copy and initial private preview. The participant contributed the
-prize research commit, directed the project, and approved using TenkaCloud as
-the first buyer workflow. The present author delivery is an illustrative
-sample, not a claim of an autonomous AI run. The previous private AI-narrated
-preview must not be uploaded; use human narration for the submitted video.
+- Source: [public implementation branch](https://github.com/susumutomita/AgenticMarkets/tree/feat/verified-work-market).
+- Demo: record a 2–4 minute, at least 720p video with a teammate’s real voice.
+- ParticleCS: before selecting it, verify a governed account and both the allowed and rejected actions on an officially supported public network. Supply explorer links and submit [the sponsor feedback form](https://forms.gle/DKkTisEkeEeh7nay7); see [FEEDBACK.md](../FEEDBACK.md).
+- For a combined TenkaCloud and chain claim, the approved onchain payout must bind the same accepted delivery digest as the local verification receipt. A local score of zero or a standalone simulation is not evidence of a public-chain rejection.
+- Public transaction evidence, sponsor form and dashboard submission: **not completed**.
