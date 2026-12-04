@@ -119,7 +119,7 @@ demo:
 	node demo/server.mjs
 
 demo_test:
-	node --test demo/market.test.mjs
+	node --test demo/market.test.mjs demo/browser-market.test.mjs
 
 contract_test:
 	cd contracts && forge test

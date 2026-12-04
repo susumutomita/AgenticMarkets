@@ -26,3 +26,9 @@ The initial public starter supplied repository tooling and guardrails. The work 
 - Public testnet account, allowed and rejected transaction URLs: **not yet verified; do not use local hashes here**.
 - Demo link: attach the final 2–4 minute video for the selected entry.
 - ParticleCS feedback form: **not yet submitted**. Only select the partner award after its public testnet evidence and required form are complete.
+
+A separately packaged browser-only preview is available for judging after it
+is published to an audience that can open it. It validates and settles in
+browser memory, and its signing keys live in that browser. Use the local
+Bloxchain execution or public testnet receipts, not the browser preview, as
+evidence of onchain governance.

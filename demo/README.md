@@ -38,3 +38,17 @@ This mode runs only against loopback Anvil on chain 31337. It uses official pack
 ### Public Sepolia status
 
 The public adapter `runSepoliaDemo` takes externally supplied, dedicated testnet wallet clients for the verifier (owner) and broadcaster, and a raw-digest signing callback. It rejects non-Sepolia chain IDs, duplicate role addresses, missing official deployments and unfunded transaction signers before sending anything. It does not store keys, fund wallets, or permit mainnet. You can inspect the official address preflight with `node demo/bloxchain/preflight-sepolia.mjs`, which never writes. The public deployment, explorer URLs, video and form submission have not been completed.
+
+## Browser-only preview
+
+```sh
+node demo/export-browser.mjs /tmp/proofdesk-web
+python3 -m http.server 3181 --bind 127.0.0.1 --directory /tmp/proofdesk-web
+```
+
+This static preview runs without account credentials, a backend, or a wallet. It uses
+the same delivery and budget policy as the local SQLite demo. The receipt is signed
+with an ephemeral Ed25519 key generated in the browser. It is not a trusted
+third-party attestation, persistent ledger, or transaction on a blockchain.
+To inspect real local EVM receipts, run the separate Bloxchain demo above.
+Pass an optional second argument with a recorded MP4 to include the walkthrough.

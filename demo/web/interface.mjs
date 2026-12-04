@@ -1,3 +1,4 @@
+const browserSandbox = document.body.dataset.mode === 'browser-sandbox';
 const status = document.querySelector('#message');
 const outcome = document.querySelector('#outcome');
 const resultTitle = document.querySelector('#result-title');
@@ -117,7 +118,7 @@ function showGoverned(result) {
 }
 
 async function execute(endpoint, command, render) {
-  for (const button of [run, governed]) button.disabled = true;
+  for (const button of [run, governed].filter(Boolean)) button.disabled = true;
   timeline.replaceChildren();
   balances.replaceChildren();
   proofBox.hidden = true;
@@ -130,18 +131,24 @@ async function execute(endpoint, command, render) {
     'Waiting for the result…',
   ]);
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    render(result);
+    if (browserSandbox) {
+      const { runBrowserMarket } = await import('./browser-market.mjs');
+      render(await runBrowserMarket(command));
+    } else {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(command),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      render(result);
+    }
   } catch (error) {
     announce(['The run did not finish', 'ERROR', error.message]);
   } finally {
-    for (const button of [run, governed]) button.disabled = false;
+    for (const button of [run, governed].filter(Boolean))
+      button.disabled = false;
     document.querySelector('#result-panel').scrollIntoView({ block: 'start' });
   }
 }
@@ -159,7 +166,7 @@ form.addEventListener('submit', async (event) => {
   );
 });
 
-governed.addEventListener('click', async () => {
+governed?.addEventListener('click', async () => {
   await execute('/api/governed', { mode: 'governed' }, showGoverned);
 });
 
@@ -172,9 +179,11 @@ copyButton.addEventListener('click', async () => {
   }
 });
 
-try {
-  const capabilities = await fetch('/api/capabilities');
-  if (capabilities.ok) chain.hidden = !(await capabilities.json()).governed;
-} catch {
-  chain.hidden = true;
+if (!browserSandbox) {
+  try {
+    const capabilities = await fetch('/api/capabilities');
+    if (capabilities.ok) chain.hidden = !(await capabilities.json()).governed;
+  } catch {
+    chain.hidden = true;
+  }
 }
