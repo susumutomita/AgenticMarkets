@@ -1,6 +1,12 @@
-# typescript-template
+# AgenticMarkets
 
-TypeScript + Bun + Biome を使った Claude Code 向けモノレポテンプレート。
+検収に合格した仕事だけに支払う、エージェント間のローカル取引デモです。
+
+Node.js 24 で `make demo` を実行し、[ローカルのデモ画面](http://127.0.0.1:3180)を開きます。
+支払い、返金、予算超過をそれぞれを試せます。
+[デモの起動手順と検証範囲](./demo/README.md) を参照してください。
+
+以下は、本リポジトリの開発基盤です。
 
 ## ツールスタック
 

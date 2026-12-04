@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Proof of Work Done · AgenticMarkets</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/interface.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header><p>AGENTICMARKETS / LOCAL SANDBOX</p><span>DEMO CREDITS ONLY</span></header>
+      <h1>Pay for work.<br><em>Not promises.</em></h1>
+      <p class="lede">A buyer agent commissions a weekly report setup. A separate verifier checks the actual file. The worker gets paid only if it passes.</p>
+      <div class="actions" aria-label="Run a scenario">
+        <button type="button" data-mode="accepted">Accept and pay</button>
+        <button type="button" data-mode="rejected">Reject and refund</button>
+        <button type="button" data-mode="over-budget">Block over budget</button>
+      </div>
+      <p id="message" role="status" aria-live="polite">Choose a scenario to start a fresh deal.</p>
+      <div class="panels">
+        <section aria-labelledby="workflow-title">
+          <h2 id="workflow-title">Deal timeline</h2>
+          <ol id="events"></ol>
+        </section>
+        <section aria-labelledby="balances-title">
+          <h2 id="balances-title">Balances</h2>
+          <dl id="balances"></dl>
+          <details id="evidence" hidden>
+            <summary>Artifact and signed receipt</summary>
+            <pre id="receipt"></pre>
+          </details>
+        </section>
+      </div>
+      <footer>Local SQLite settlement · Ed25519 verification · No wallet or blockchain connection</footer>
+    </main>
+  </body>
+</html>
