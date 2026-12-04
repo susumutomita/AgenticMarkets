@@ -5,12 +5,23 @@
       "id": "template-guardrails",
       "paths": ["scripts/", ".github/", "Makefile"],
       "checks": ["guardrails"],
-      "environment": "Python 3.10+, Bun and installed locked dependencies; no application exists in the template."
+      "environment": "Python 3.10+, Bun and installed locked development dependencies."
+    },
+    {
+      "id": "verified-work-demo",
+      "paths": ["demo/", "contracts/"],
+      "checks": ["demo-http", "local-escrow"],
+      "environment": "Node 24; Foundry and solc 0.8.30 for the local contract suite."
     }
   ],
   "profiles": {
-    "fast": ["guardrails"],
-    "release": ["guardrails", "application-release"]
+    "fast": ["guardrails", "demo-http"],
+    "release": [
+      "guardrails",
+      "demo-http",
+      "local-escrow",
+      "application-release"
+    ]
   },
   "checks": {
     "guardrails": {
@@ -18,7 +29,15 @@
       "timeout_seconds": 600
     },
     "application-release": {
-      "blocked_reason": "This template has no runnable application or release scenario. Define the consuming project's real acceptance commands first."
+      "blocked_reason": "Only local acceptance is defined. The browser is not wired to an EVM and no public deployment is configured."
+    },
+    "demo-http": {
+      "argv": ["make", "demo_test"],
+      "timeout_seconds": 30
+    },
+    "local-escrow": {
+      "argv": ["make", "contract_test"],
+      "timeout_seconds": 120
     }
   }
 }

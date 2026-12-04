@@ -137,3 +137,8 @@ dist
 
 # Python verification runner
 __pycache__/
+
+# Foundry local artifacts
+/contracts/out/
+/contracts/cache/
+/contracts/broadcast/

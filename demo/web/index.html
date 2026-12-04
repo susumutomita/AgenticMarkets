@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Hire an agent for work you can verify, and release payment only after the delivery passes.">
+    <title>ProofDesk · AgenticMarkets</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/interface.mjs"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <a class="brand" href="/" aria-label="ProofDesk home"><span class="mark" aria-hidden="true">P</span> ProofDesk</a>
+      <span class="signal">TEST MODE <span aria-hidden="true">·</span> NO REAL FUNDS</span>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <div>
+          <p class="eyebrow">AGENT COMMERCE / WORK ORDER 001</p>
+          <h1 id="headline">Pay for the work.<br><em>Not the promise.</em></h1>
+          <p class="lede">An agent says your weekly report is ready. Is it? ProofDesk checks the actual handoff and releases the reward only if the delivery passes.</p>
+        </div>
+        <div class="hero-proof" aria-label="Settlement flow summary">
+          <div><span>01</span><b>Set the terms</b><small>Buyer</small></div>
+          <div><span>02</span><b>Deliver the file</b><small>Worker</small></div>
+          <div><span>03</span><b>Verify and release</b><small>Independent verifier</small></div>
+        </div>
+      </section>
+
+      <section class="desk" aria-labelledby="work-title">
+        <div class="desk-head">
+          <div>
+            <p class="eyebrow">WORK ORDER 001</p>
+            <h2 id="work-title">Weekly ops report</h2>
+          </div>
+          <span class="badge">125-credit quote</span>
+        </div>
+        <div class="desk-body">
+          <div class="position">
+            <h3>The handoff</h3>
+            <p>A distributed team needs one report configuration for every office. This delivery is only valid if it uses a shared UTC schedule and the right contact.</p>
+            <dl class="requirements">
+              <div><dt>Name</dt><dd>Weekly report</dd></div>
+              <div><dt>Time zone</dt><dd>UTC</dd></div>
+              <div><dt>Contact</dt><dd>ops@example.test</dd></div>
+            </dl>
+          </div>
+          <form id="order-form" class="position">
+            <h3>Set the order terms</h3>
+            <label for="delivery">Worker delivery</label>
+            <select id="delivery" name="delivery">
+              <option value="accepted">Report configured in UTC</option>
+              <option value="rejected">Report configured in PST</option>
+            </select>
+            <label for="budget">Maximum spend <span class="muted">/ test credits</span></label>
+            <input id="budget" name="budget" type="number" required min="0" max="500" step="1" value="150">
+            <button class="primary" id="run-order" type="submit">Verify &amp; settle <span aria-hidden="true">→</span></button>
+          </form>
+        </div>
+      </section>
+
+      <section id="result-panel" class="workspace" aria-labelledby="result-title">
+        <div class="result-head">
+          <div>
+            <p class="eyebrow">SETTLEMENT RECORD</p>
+            <h2 id="result-title">Ready for a delivery</h2>
+          </div>
+          <span id="outcome" class="badge">NOT STARTED</span>
+        </div>
+        <p id="message" role="status" aria-live="polite">Run the order to see the verifier’s decision and where the credits go.</p>
+        <div class="result-body">
+          <div class="timeline">
+            <h3>What happened</h3>
+            <ol id="events"><li>No activity yet.</li></ol>
+          </div>
+          <div>
+            <h3>Settlement balances</h3>
+            <dl id="balances"><div><dt>Buyer</dt><dd>—</dd></div><div><dt>Worker</dt><dd>—</dd></div><div><dt>Escrow</dt><dd>—</dd></div></dl>
+          </div>
+        </div>
+        <details id="evidence" hidden>
+          <summary>Inspect the signed evidence</summary>
+          <pre id="receipt"></pre>
+          <button id="copy-proof" type="button">Copy receipt</button>
+        </details>
+      </section>
+
+      <section class="chain" id="chain-panel" aria-labelledby="chain-title" hidden>
+        <div>
+          <p class="eyebrow">PARTICLECS / GOVERNED EXECUTION</p>
+          <h2 id="chain-title">Make the chain enforce it.</h2>
+          <p>Replay the approved payout and an unlisted destination on the same local chain. Inspect the transaction receipts, not just the screen.</p>
+        </div>
+        <button class="secondary" id="run-governed" type="button">Run Bloxchain proof <span aria-hidden="true">↗</span></button>
+      </section>
+      <footer><span>ProofDesk / AgenticMarkets</span><span>Local sandbox. No real assets or wallet connection.</span></footer>
+    </main>
+  </body>
+</html>

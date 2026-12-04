@@ -90,7 +90,7 @@ pre_release_check:
 # typecheck / test / build は各 workspace が該当 script を持つ前提に依存するため、本テンプレートの
 # 既定ゲートには含めない。利用プロジェクト側で `before-commit: ... typecheck test build` のように
 # 拡張するか、"no script ならスキップ" 型 runner を用意して取り込むこと。
-before-commit: architecture_harness harness_test pre_release_check lint_text lint
+before-commit: architecture_harness harness_test pre_release_check lint_text lint demo_test
 
 .PHONY: ci_local
 # CI (.github/workflows/ci.yml) が実行する検査を同じ順序でローカル再現する
@@ -113,3 +113,20 @@ verify:
 
 verify_release:
 	python3 scripts/verification/verify.py release
+
+.PHONY: demo demo_test contract_test
+demo:
+	node demo/server.mjs
+
+demo_test:
+	node --test demo/market.test.mjs demo/browser-market.test.mjs
+
+contract_test:
+	cd contracts && forge test
+
+.PHONY: demo_governed governed_test
+demo_governed:
+	node demo/server.mjs --governed
+
+governed_test:
+	node demo/bloxchain/run-local.mjs

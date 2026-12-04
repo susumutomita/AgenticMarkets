@@ -48,7 +48,9 @@
       "!**/build",
       "!**/coverage",
       "!**/.next",
-      "!**/*.lock"
+      "!**/*.lock",
+      "!contracts/out",
+      "!contracts/cache"
     ]
   },
   "overrides": [
