@@ -19,11 +19,11 @@ const encode = (value) => JSON.stringify(value);
 export const digest = (value) =>
   createHash('sha256').update(encode(value)).digest('hex');
 
-function buyer(mode) {
+function buyer(mode, budget) {
   return {
     task: 'Prepare the weekly report configuration for the operations team.',
     price: requestedPrice,
-    limit: mode === 'over-budget' ? 100 : 150,
+    limit: budget ?? (mode === 'over-budget' ? 100 : 150),
     requirements: policy,
   };
 }
@@ -252,9 +252,9 @@ export class Market {
   }
 }
 
-export function runMarket(market, evaluator, mode) {
+export function runMarket(market, evaluator, mode, budget) {
   if (!scenarios.includes(mode)) throw new RangeError('Unknown scenario');
-  const order = buyer(mode);
+  const order = buyer(mode, budget);
   const id = market.open(order);
   const opened = market.status(id);
   if (opened.state === 'funded') {

@@ -58,10 +58,18 @@ async function handleRun(req, res) {
     json(res, 422, { error: 'Unknown scenario' });
     return;
   }
+  const budget = command.budget;
+  if (
+    budget !== undefined &&
+    (!Number.isSafeInteger(budget) || budget < 0 || budget > 500)
+  ) {
+    json(res, 422, { error: 'Enter a whole-number budget from 0 to 500' });
+    return;
+  }
   const evaluator = createVerifier();
   const market = new Market(':memory:', evaluator.publicKey);
   try {
-    json(res, 200, runMarket(market, evaluator, command.mode));
+    json(res, 200, runMarket(market, evaluator, command.mode, budget));
   } finally {
     market.close();
   }

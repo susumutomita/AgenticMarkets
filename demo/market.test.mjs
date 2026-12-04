@@ -123,7 +123,7 @@ describe('ブラウザー向けHTTP導線', () => {
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${server.address().port}`;
     const page = await fetch(origin);
-    assert.match(await page.text(), /Accept and pay/);
+    assert.match(await page.text(), /Verify &amp; settle/);
     assert.equal((await fetch(`${origin}/interface.mjs`)).status, 200);
     async function post(mode, headers = {}) {
       return fetch(`${origin}/api/run`, {
@@ -140,6 +140,22 @@ describe('ブラウザー向けHTTP導線', () => {
       const res = await post(mode);
       assert.equal(res.status, 200);
       assert.equal((await res.json()).state, state);
+    }
+    for (const [budget, expected] of [
+      [100, 'blocked'],
+      [125, 'paid'],
+      [501, 'invalid'],
+    ]) {
+      const response = await fetch(`${origin}/api/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'accepted', budget }),
+      });
+      if (expected === 'invalid') {
+        assert.equal(response.status, 422);
+      } else {
+        assert.equal((await response.json()).state, expected);
+      }
     }
     assert.equal((await post('unknown')).status, 422);
     assert.equal(
