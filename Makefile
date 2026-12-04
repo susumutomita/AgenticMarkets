@@ -123,3 +123,10 @@ demo_test:
 
 contract_test:
 	cd contracts && forge test
+
+.PHONY: demo_governed governed_test
+demo_governed:
+	node demo/server.mjs --governed
+
+governed_test:
+	node demo/bloxchain/run-local.mjs

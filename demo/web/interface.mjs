@@ -40,6 +40,37 @@ const outcomes = {
   blocked: 'Blocked before assignment. No credits moved.',
 };
 
+const governedButton = document.querySelector('[data-mode="governed"]');
+try {
+  const capabilityResponse = await fetch('/api/capabilities');
+  if (capabilityResponse.ok) {
+    governedButton.hidden = !(await capabilityResponse.json()).governed;
+  }
+} catch {
+  // The default SQLite demo is still available without the optional integration.
+  governedButton.hidden = true;
+}
+
+function showGoverned(result) {
+  const steps = [
+    'Worker delivered the report configuration',
+    'Independent verifier checked the artifact',
+    'Official Bloxchain SDK configured the account and its roles',
+    'Approved reward contract paid the worker',
+    'Unlisted reward contract reverted on-chain',
+  ];
+  for (const step of steps) timeline.append(item('li', step));
+  for (const [label, count] of [
+    ['Worker reward', result.paid],
+    ['Unlisted target payout', result.rejectedPayout],
+  ]) {
+    balances.append(item('dt', label), item('dd', String(count)));
+  }
+  proof.textContent = JSON.stringify(result, null, 2);
+  proofBox.hidden = false;
+  status.textContent = 'Bloxchain proof verified on the local EVM.';
+}
+
 for (const button of buttons) {
   button.addEventListener('click', async () => {
     for (const candidate of buttons) candidate.disabled = true;
@@ -49,13 +80,18 @@ for (const button of buttons) {
     proof.textContent = '';
     status.textContent = 'Running the deal…';
     try {
-      const response = await fetch('/api/run', {
+      const isGoverned = button.dataset.mode === 'governed';
+      const response = await fetch(isGoverned ? '/api/governed' : '/api/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: button.dataset.mode }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      if (isGoverned) {
+        showGoverned(result);
+        return;
+      }
       for (const event of result.events)
         timeline.append(item('li', explain(event)));
       for (const [role, value] of Object.entries(result.balances)) {

@@ -26,7 +26,7 @@ function sameOriginJson(headers) {
   );
 }
 
-async function handleRun(req, res) {
+async function readCommand(req, res) {
   if (!sameOriginJson(req.headers)) {
     json(res, 403, { error: 'Expected a same-origin JSON request' });
     return;
@@ -47,6 +47,13 @@ async function handleRun(req, res) {
     json(res, 400, { error: 'Invalid JSON' });
     return;
   }
+  return { command };
+}
+
+async function handleRun(req, res) {
+  const parsed = await readCommand(req, res);
+  if (!parsed) return;
+  const { command } = parsed;
   if (!scenarios.includes(command?.mode)) {
     json(res, 422, { error: 'Unknown scenario' });
     return;
@@ -60,7 +67,7 @@ async function handleRun(req, res) {
   }
 }
 
-async function route(req, res) {
+async function route(req, res, governed) {
   if (!/^(?:127[.]0[.]0[.]1|localhost):\d+$/.test(req.headers.host ?? '')) {
     json(res, 421, { error: 'Unexpected local host' });
     return;
@@ -68,6 +75,20 @@ async function route(req, res) {
   if (req.method === 'POST' && req.url === '/api/run') {
     // Only fixed local demo scenarios are accepted.
     await handleRun(req, res);
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/api/capabilities') {
+    json(res, 200, { governed: Boolean(governed) });
+    return;
+  }
+  if (governed && req.method === 'POST' && req.url === '/api/governed') {
+    const parsed = await readCommand(req, res);
+    if (!parsed) return;
+    if (parsed.command?.mode !== 'governed') {
+      json(res, 422, { error: 'Unknown governed operation' });
+      return;
+    }
+    json(res, 200, await governed());
     return;
   }
   const asset = staticFiles.get(req.url);
@@ -85,9 +106,9 @@ async function route(req, res) {
   res.end(content);
 }
 
-export function createDemo() {
+export function createDemo({ governed } = {}) {
   return createServer((req, res) => {
-    route(req, res).catch((error) => {
+    route(req, res, governed).catch((error) => {
       console.error('Demo request failed', error);
       if (res.headersSent) {
         res.destroy();
@@ -102,7 +123,28 @@ export function createDemo() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3180);
-  createDemo().listen(port, '127.0.0.1', () => {
+  let governed;
+  if (process.argv.includes('--governed')) {
+    const { runGovernedDemo } = await import('./bloxchain/governed.mjs');
+    const rpcPort = Number(process.env.ANVIL_PORT ?? 8545);
+    let active = false;
+    governed = async () => {
+      if (active) throw new Error('A governed scenario is already running');
+      active = true;
+      try {
+        return await runGovernedDemo({
+          port: rpcPort,
+          rewardPath: new URL(
+            '../contracts/out/DemoReward.sol/DemoReward.json',
+            import.meta.url
+          ),
+        });
+      } finally {
+        active = false;
+      }
+    };
+  }
+  createDemo({ governed }).listen(port, '127.0.0.1', () => {
     process.stdout.write(`AgenticMarkets: http://127.0.0.1:${port}\n`);
   });
 }

@@ -21,3 +21,16 @@ Run `make demo_test` for the ledger and real local HTTP tests. The SQLite tests 
 ## Trust boundary
 
 The verifier is trusted to judge the actual artifact. Hashing the artifact binds the verdict to it; hashing does not establish its correctness. A verifier that is unavailable cannot release money, so an EVM buyer can recover the escrow after the deadline. The current demo verifies a narrow, deterministic task. It does not execute submitted code, run external commands on behalf of users, or claim to grade open-ended work.
+
+## Run the Bloxchain browser path
+
+1. Install the pinned SDK dependencies, without lifecycle scripts: `npm ci --prefix demo/bloxchain --ignore-scripts`.
+2. Compile the contracts: `cd contracts && forge build`. Return to the repository root.
+3. Start a fresh local node: `anvil --host 127.0.0.1 --chain-id 31337 --hardfork osaka --silent`.
+4. Run `make demo_governed` and click **Run Bloxchain proof**. To run it without the browser, use `make governed_test`.
+
+This mode runs only against loopback Anvil on chain 31337. It uses official packaged account bytecode and the published SDK, but deploys a **local fixture**, not the official public addresses. On the same chain it checks an allowed target, a transaction reverting for an unlisted target, and the two actual reward balances. The receipt includes the artifact hash and local transaction IDs. The verifier's signer and broadcaster are separate, ephemeral local accounts. The reward contract binds the artifact hash and limits each deployment to one fixed, non-redeemable reward; the policy, not the hash alone, determines whether an artifact passes. No production use or real funds.
+
+### Public Sepolia status
+
+The public adapter `runSepoliaDemo` takes externally supplied, dedicated testnet wallet clients for the verifier (owner) and broadcaster, and a raw-digest signing callback. It rejects non-Sepolia chain IDs, duplicate role addresses, missing official deployments and unfunded transaction signers before sending anything. It does not store keys, fund wallets, or permit mainnet. You can inspect the official address preflight with `node demo/bloxchain/preflight-sepolia.mjs`, which never writes. The public deployment, explorer URLs, video and form submission have not been completed.

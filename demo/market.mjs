@@ -37,6 +37,12 @@ function worker(order, mode) {
   };
 }
 
+export function prepareDemoWork(mode) {
+  if (!scenarios.includes(mode)) throw new RangeError('Unknown scenario');
+  const order = buyer(mode);
+  return { order, artifact: worker(order, mode) };
+}
+
 export function createVerifier() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   return {
