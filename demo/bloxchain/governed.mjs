@@ -43,6 +43,7 @@ import {
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { createVerifier, prepareDemoWork } from '../market.mjs';
+import { inspectExercise } from './tenkacloud-evidence.mjs';
 
 const transfer = EngineBlox.ERC20_TRANSFER_SELECTOR;
 const value = 125n;
@@ -248,7 +249,14 @@ function fundedFixture(port) {
   };
 }
 
-export async function runGovernedDemo({ port = 8545, rewardPath } = {}) {
+export async function runGovernedDemo({
+  port = 8545,
+  rewardPath,
+  exercise,
+} = {}) {
+  const evidence = exercise && inspectExercise(exercise);
+  if (evidence && evidence.state !== 'accepted') return evidence;
+  if (evidence) assert.equal(evidence.credit, Number(value));
   const { chain, transport } = fundedFixture(port);
   const client = createPublicClient({ chain, transport: transport() });
   const node = await client.request({ method: 'web3_clientVersion' });
@@ -285,6 +293,7 @@ export async function runGovernedDemo({ port = 8545, rewardPath } = {}) {
     recovery,
     worker,
     rewardPath,
+    evidence,
     signDigest: (hash) => signer.sign({ hash }),
   });
 }
@@ -299,6 +308,7 @@ async function executeGoverned(inputs) {
     recovery,
     worker,
     rewardPath,
+    evidence,
     signDigest,
     mintGas,
   } = inputs;
@@ -330,12 +340,21 @@ async function executeGoverned(inputs) {
   assert.ok(treasury, 'Factory mint did not emit a clone');
   assert.equal(await factory.isClone(treasury), true);
   const rewardCode = JSON.parse(readFileSync(rewardPath, 'utf8'));
-  const { order, artifact: delivery } = prepareDemoWork('accepted');
-  const checker = createVerifier();
-  const verdict = checker.inspect(treasury, 'weekly-report', order, delivery);
-  assert.equal(verdict.claims.passed, true);
-  assert.equal(order.price, Number(value));
-  const args = [treasury, worker, value, `0x${verdict.claims.artifactHash}`];
+  let { artifactHash, delivery } = evidence ?? {};
+  if (!evidence) {
+    const work = prepareDemoWork('accepted');
+    delivery = work.artifact;
+    const verdict = createVerifier().inspect(
+      treasury,
+      'weekly-report',
+      work.order,
+      delivery
+    );
+    assert.equal(verdict.claims.passed, true);
+    assert.equal(work.order.price, Number(value));
+    artifactHash = verdict.claims.artifactHash;
+  }
+  const args = [treasury, worker, value, `0x${artifactHash}`];
   const reward = await deploy(
     client,
     owner,
@@ -393,7 +412,7 @@ async function executeGoverned(inputs) {
       abi: rewardCode.abi,
       functionName: 'acceptedArtifactHash',
     }),
-    `0x${verdict.claims.artifactHash}`
+    `0x${artifactHash}`
   );
 
   const rejected = await rejectUnlisted({
@@ -419,7 +438,8 @@ async function executeGoverned(inputs) {
     paid: Number(await credit(reward)),
     rejectedPayout: Number(await credit(rejectedTarget)),
     delivery,
-    artifactHash: verdict.claims.artifactHash,
+    artifactHash,
+    ...(evidence ? { proof: evidence.proof } : {}),
   };
 }
 
@@ -477,7 +497,10 @@ async function rejectUnlisted({
  * Integrators must supply two dedicated, already-funded Sepolia signing clients.
  */
 export async function runSepoliaDemo(inputs) {
-  const { client, owner, relay, recovery, worker } = inputs;
+  const { client, owner, relay, recovery, worker, exercise } = inputs;
+  const evidence = exercise && inspectExercise(exercise);
+  if (evidence && evidence.state !== 'accepted') return evidence;
+  if (evidence) assert.equal(evidence.credit, Number(value));
   const network = resolveOfficialNetwork(official, 11155111);
   const mint = getOfficialBasicMint(network);
   const addresses = {
@@ -529,6 +552,7 @@ export async function runSepoliaDemo(inputs) {
   }
   return executeGoverned({
     ...inputs,
+    evidence,
     chain: client.chain,
     addresses,
     mintGas: basicFactorySendGasLimit(network),

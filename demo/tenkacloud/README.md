@@ -38,3 +38,21 @@ reservation, receipt signatures and balances, run:
 ```sh
 node demo/tenkacloud/replay.mjs /path/to/tenkacloud-simulator EXPECTED_SHA256 "$(command -v python3)"
 ```
+
+### Governed test-credit settlement
+
+With the [Bloxchain dependencies, local Anvil and compiled reward contract](../README.md#run-the-bloxchain-browser-path) ready, run:
+
+```sh
+node demo/bloxchain/run-tenkacloud.mjs \
+  --simulator /absolute/path/to/tenkacloud-simulator \
+  --sha256 VERIFIED_SHA256 --python /absolute/path/to/venv/bin/python
+```
+
+The command runs the real SDK verification before it connects to the local chain. On acceptance, the receipt's raw delivery SHA-256 becomes the onchain reward contract's `acceptedArtifactHash`. Check the printed transaction IDs and final worker balances. The contract limits payout; it does not inspect the Simulator or independently certify the offchain verdict.
+
+Pass `--delivery demo/tenkacloud/wrong-delivery.json` to check the rejected delivery, or `--budget 124` to check the cap. Both return before contacting Anvil. These are distinct from the separate Bloxchain guard rejection of an unlisted payout target after a valid delivery. These are non-redeemable test credits, not real funds.
+
+Run the checked acceptance replay on a fresh local Anvil process by substituting
+`demo/bloxchain/verify-tenkacloud.mjs` for the runner path, with the same flags and
+the default delivery and budget.
