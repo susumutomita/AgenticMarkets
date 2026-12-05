@@ -124,7 +124,7 @@ demo_test:
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test investigate_b
+.PHONY: demo_governed governed_test investigate_b budget_local
 demo_governed:
 	node demo/server.mjs --governed
 
@@ -135,3 +135,8 @@ governed_test:
 # (127.0.0.1:8545、chain id 31337) を起動してから実行する。
 investigate_b:
 	node demo/bloxchain/investigate-b.mjs
+
+# Plan.md の予算口座の 3 通りの結果 (即時の支払い、保留と承認・取消、未登録の店の失敗)。
+# 前提は investigate_b と同じ (forge build とローカルの Anvil)。
+budget_local:
+	node demo/bloxchain/run-budget-local.mjs
