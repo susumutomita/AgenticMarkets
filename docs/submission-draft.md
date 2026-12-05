@@ -30,8 +30,9 @@ ChatGPT assisted with implementation, tests, submission copy and the private pre
 
 ## Submission checklist
 
-- Source: [public implementation branch](https://github.com/susumutomita/AgenticMarkets/tree/feat/verified-work-market).
+- Source: [public ProofDesk repository](https://github.com/susumutomita/AgenticMarkets). Until merged, the integrated verifier and settlement are in [PR #2](https://github.com/susumutomita/AgenticMarkets/pull/2).
 - Demo: record a 2–4 minute, at least 720p video with a teammate’s real voice.
-- ParticleCS: before selecting it, verify a governed account and both the allowed and rejected actions on an officially supported public network. Supply explorer links and submit [the sponsor feedback form](https://forms.gle/DKkTisEkeEeh7nay7); see [FEEDBACK.md](../FEEDBACK.md).
+- ParticleCS: before selecting it, verify a governed account and both the allowed and rejected actions on an officially supported public network. Supply explorer links and submit [the sponsor feedback form](https://forms.gle/DKkTisEkeEeh7nay7); include the repository URL and the [root FEEDBACK.md URL](https://github.com/susumutomita/AgenticMarkets/blob/main/FEEDBACK.md) in the form.
 - Local Anvil shows the same delivery digest in the verifier proof and the reward contract, and records both the approved payout and the reverted unlisted payout. Repeat on an official public testnet before claiming ParticleCS eligibility.
+- Finalist opt-in: a hosted demo must be usable without sign-in. Do not count the private browser preview or the edit plan as submitted evidence.
 - Public transaction evidence, sponsor form and dashboard submission: **not completed**.

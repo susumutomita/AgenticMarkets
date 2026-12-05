@@ -1,10 +1,12 @@
-# AgenticMarkets
+# ProofDesk
 
-検収に合格した仕事だけに支払う、エージェント間のローカル取引デモです。
+TenkaCloudのクラウド演習を実行し、正しい手順でクリアできることを確かめてから、問題の作者に報酬を支払うデモです。作り手の「できました」ではなく、購入側が設定した合格基準で判定します。
 
-Node.js 24 で `make demo` を実行し、[ローカルのデモ画面](http://127.0.0.1:3180)を開きます。
-支払い、返金、予算超過をそれぞれを試せます。
-[デモの起動手順と検証範囲](./demo/README.md) を参照してください。
+1. **演習を検収する:** [TenkaCloud Simulatorを使う手順](./demo/tenkacloud/README.md)。AWSの実アカウントは不要です。
+2. **検収結果を決済につなぐ:** [Bloxchainとローカルチェーンを使う手順](./demo/tenkacloud/README.md#governed-test-credit-settlement)。合格した成果物と同じハッシュを記録し、換金できないテストクレジットで支払います。
+3. **仕組みを読む:** [提出用の概要・検証結果](./docs/submission-draft.md)と[Bloxchainへのフィードバック](./FEEDBACK.md)。
+
+Node.js 24で `make demo` を実行し、[ローカルのデモ画面](http://127.0.0.1:3180)を開くと、旧週報サンプルで支払い・返金・予算超過を体験できます。この画面はTenkaCloud実検収や公開チェーンの証跡ではありません。
 
 以下は、本リポジトリの開発基盤です。
 
