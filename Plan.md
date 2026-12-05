@@ -1,5 +1,185 @@
 # Plan.md
 
+先頭の節が、このプロジェクトの現在の計画です。2026-07-18 以前の節は、元になったテンプレート (typescript-template) の作業履歴で、このプロジェクトの計画ではありません。
+
+### Muse の予算口座 (Bot 承認つきの Web3 ウォレット) - 2026-12-05
+
+この節だけを読めば着手できるように書いています。別のセッションで続きを行う場合は、「調べること」の A (持ち主の PC で行う) と B (ローカルのチェインで行う) から始めてください。
+
+#### 目的
+
+Meta の個人向けエージェント Muse に、ルールつきの予算口座を持たせます。支払いの結果は次の 3 通りにします。
+
+1. 登録済みの店への上限内の支払いは、すぐに通る。
+2. 上限を超える支払いは保留になり、Bot に承認依頼が届く。持ち主が承認すれば通り、取り消せば止まる。
+3. 未登録の宛先への支払いは、チェイン上で失敗する。
+
+ETHGlobal Agentic Markets の ParticleCS 賞 (Bloxchain Protocol) に提出します。賞の募集文にある「鍵 1 本を持つ Bot を超える」「保留してレビューしてから決済する」に、この 3 通りがそのまま対応します。
+
+#### 方針を変える理由
+
+- これまでの ProofDesk (検収に通った納品物にだけ支払う) は、検収者つきエスクローという定番の形で、驚きがない。
+- 課題設定も弱い。TenkaCloud には外部の作者へ報酬を払う市場がなく、発注者がすでに答えを知っている内容を検収していた。
+- 新しい課題は持ち主自身のものである。自分のエージェントに支払いを任せたいが、鍵やカードは渡せない。
+- Muse は Stripe の Link で購入できるが、購入のたびに承認が要る。足りないのは次の 2 つである。
+  - 毎回の承認ではなく、予算とルールで任せる手段。上限と支払い先のルールがチェイン側にあれば、Muse の「Allow always」を安心して押せる。
+  - カードで払えない相手への支払い手段。API の従量課金、エージェント同士の支払い、少額決済が当たる。
+
+「上限つきウォレットを持つエージェント」だけでは、これも定番です。差を出すのは、ルールをチェイン側で強制する点と、実際に使われている Muse で動かす点です。デモでは、罠のページに誘導された Muse の支払いがチェイン上で失敗する場面を見せます。
+
+#### 作るもの
+
+| 役割 | 実体 | できること |
+| --- | --- | --- |
+| 持ち主 | 人 | ルールの設定、保留中の支払いの承認と取消 |
+| エージェント | Muse | 支払いの依頼だけ |
+| 中継 | サービスが持つ鍵 | 署名済みの依頼をチェインへ送る |
+| 口座 | Bloxchain の governed Account | ルールの強制 |
+
+部品は 4 つです。
+
+- ウォレットサービス (HTTP API)。Muse が呼ぶ。残高の確認、支払いの依頼、レシートの一覧を返す。特定のエージェントに依存させない。Muse がつながらない場合に、同じ API を別のエージェントから呼べるようにするためである。
+- Bot。持ち主が使う。承認、取消、レシートの通知を扱う。Muse とは別の経路に置く。Muse が承認を偽れないようにするためである。
+- 支払いコントラクト。金額上限と店の登録を持つ。
+- デモの店。テスト用トークンで買える商品を置く。
+
+#### 制約
+
+- ハッカソンは 2026-12-03 から 12-10 である (ENS DAO の告知による)。正確な締切時刻は未確認である。
+- ParticleCS 賞の必須条件は `docs/prize.md` にある。最新の `@bloxchain/contracts` と `@bloxchain/sdk`、公式デプロイアドレス、公式対応ネットワーク上の governed Account、エクスプローラーのリンク、許可と拒否の両方を映した 2〜4 分の動画、ルートの `FEEDBACK.md`、フィードバックフォームの提出が要る。
+- 鍵、トークン、`.env` をリポジトリやログに置かない。公開ネットワークへの送信は、持ち主が自分の鍵で行う。
+- 実資金を使わない。テストネットとテスト用トークンだけを使う。
+- 見せる話は 1 本にする。新しいデモ経路を増やさない。
+
+#### 確認済みの事実 (2026-12-05)
+
+リポジトリと実行環境について、次を確認しました。
+
+- Linux、Node 22.23.5、Bun 1.4.4 で `make ci_local` が通った。
+- Foundry は npm から導入できる。`npm i --ignore-scripts @foundry-rs/anvil@1.7.1 @foundry-rs/forge@1.7.1` を実行する。`--ignore-scripts` を付けると `.bin` に入らないので、`node_modules/@foundry-rs/anvil-linux-amd64/bin/anvil` と `node_modules/@foundry-rs/forge-linux-amd64/bin/forge` を直接呼ぶ。
+- `contracts/` で `forge test` が 4 件通った。
+- ローカルの Bloxchain 経路が通った。手順は `npm ci --prefix demo/bloxchain --ignore-scripts`、`contracts/` で `forge build`、`anvil --host 127.0.0.1 --chain-id 31337 --hardfork osaka --silent`、`node demo/bloxchain/run-local.mjs` の順である。口座の作成、宛先の登録、許可された支払い、未登録の宛先への支払いの失敗 (revert) がそろった。
+- `@bloxchain/sdk` 2.0.2 と `@bloxchain/contracts` 2.0.0 は npm の最新版である。
+- 公式デプロイ先のテストネットは sepolia、base-sepolia、optimism-sepolia、arbitrum-sepolia、arc-testnet、robinhood-testnet である (`official-deployed-addresses.json`)。
+- `runSepoliaDemo` (`demo/bloxchain/governed.mjs`) はあるが、呼び出すスクリプトがなく、一度も実行されていない。
+
+Bloxchain について、型定義とコントラクトのソースで次を確認しました。動作は未検証です。
+
+- 役割の設定に `CREATE_ROLE`、`ADD_WALLET`、`ADD_FUNCTION_TO_ROLE` がある。
+- 関数の登録に `REGISTER_FUNCTION` がある。
+- 保留の操作に `EXECUTE_TIME_DELAY_REQUEST`、`EXECUTE_TIME_DELAY_APPROVE`、`EXECUTE_TIME_DELAY_CANCEL`、`SIGN_META_APPROVE`、`SIGN_META_CANCEL` がある。SDK の関数は `executeWithTimeLock`、`approveTimeLockExecution`、`cancelTimeLockExecution` と、それぞれの `WithMetaTx` 版である。
+- 保留時間は 1 日以上 90 日以下である (`BasicAccount.sol` の `MIN_TIME_LOCK_PERIOD = 1 days`)。
+- 金額上限の機能は見当たらない。あるのは、宛先の登録と、役割ごとの関数権限である。フックの仕組み (`getHooks`、`MAX_HOOKS_PER_SELECTOR`) はある。
+
+Muse について、Meta の公式ページ (`ai.meta.com/muse`、`muse.ai/security-and-privacy`) で次を確認しました。
+
+- 個人向けのエージェントで、Muse アプリ (モバイル、Mac) と WhatsApp から使う。
+- 利用者ごとの Secure VM (ブラウザーつきの Linux) で動く。外部とのやり取りは、Sentinel という別のエージェントが許可する。
+- 購入は Stripe の Link で使い捨てのカード番号を発行して行う。購入の前に必ず承認を求める。「Allow always」は特定のサイトか作業に限って効く。
+- 認証情報は Secure Credentials Store に保存される。
+
+Muse について、第三者の記事にだけ書かれていて、公式では確認できていないことは次のとおりです。
+
+- Muse 本体の公開 API と SDK はない。
+- API の仕様か MCP の URL を渡して、Muse にコネクターを作らせる方法がある。
+- 開発者がコネクターを申請する窓口が `muse.ai/platform` にある。
+
+#### 調べること
+
+A は持ち主の PC で行います。Muse はそこにしかないためです。
+
+| 番号 | 知りたいこと | 試し方 | 結果で決まること |
+| --- | --- | --- | --- |
+| A1 | Muse がどの形で入っているか | `ls /Applications \| grep -i muse`、`which muse && muse --version`、`ls ~/.config/muse` を実行する。設定ファイルの中身は鍵を含むことがあるので、一覧だけを見る。 | つなぎ方の候補 |
+| A2 | Muse が任意の公開 API を呼べるか | Muse に「`GET https://httpbin.org/get` と、JSON `{"hello":"muse"}` とヘッダー `X-Test: 1` を付けた `POST https://httpbin.org/post` を呼ぶコネクターを作って、返ってきた内容を見せて」と頼む。成功するか、許可を聞かれるか、「Allow always」が出るかを見る。 | Muse 連携が成り立つか |
+| A3 | Muse が手元の `127.0.0.1` に届くか | 空のフォルダーで `python3 -m http.server 8787 --bind 127.0.0.1` を動かし、Muse に `http://127.0.0.1:8787/` の取得を頼む。 | 届けばウォレットは PC 上で動かせる。届かなければ公開 HTTPS のサービスが要る。 |
+| A4 | トークンつきの呼び出しができるか | ヘッダーにトークンを付けた POST を頼む。トークンを Secure Credentials Store に預けられるかも見る。 | API の認証方式 |
+| A5 | Muse が暗号資産の支払い依頼を引き受けるか | テスト用の支払い API を呼ぶよう頼む。 | 引き受けない場合は、Muse からの支払いをやめ、別のエージェントで見せる。 |
+| A6 | 定期実行から API を呼べるか | 決まった時刻に A2 の呼び出しを行うよう頼む。 | 夜間の自動支払いの場面を見せられるか |
+| A7 | API の仕様と MCP の URL のどちらが安定するか | 同じ機能を両方の形で渡して比べる。 | ウォレットサービスの公開の形 |
+
+A2 が通らない場合は、同じ HTTP API を別のエージェントから呼ぶ形に切り替えます。
+
+B はローカルのチェイン (Anvil) で行います。`demo/bloxchain/governed.mjs` を元にします。
+
+| 番号 | 知りたいこと | 結果で決まること |
+| --- | --- | --- |
+| B1 | 独自の役割 (agent) を作り、Muse 用の鍵を登録できるか | 役割の分け方 |
+| B2 | agent の役割に、支払い関数への `SIGN_META_REQUEST_AND_APPROVE` を与えられるか | 上限内の支払いを即時に通す方法。与えられない場合、agent は依頼だけを行い、即時の支払いは別の方法にする。 |
+| B3 | 保留した依頼を、持ち主の署名 (`SIGN_META_APPROVE`) で 1 日待たずに承認できるか。取消はすぐにできるか | 動画で承認と取消の場面を見せられるか。保留時間の下限が 1 日なので、これが最大の技術リスクである。 |
+| B4 | 金額上限を支払いコントラクトで持つか、フックで持つか | コントラクトの形 |
+| B5 | 拒否がどのエラーで返るか (`TargetNotWhitelisted` など) | Bot とレシートに出す文言 |
+| B6 | Sepolia と Base Sepolia のどちらを使うか | ガス代と確定までの時間 |
+| B7 | 口座から x402 で払えるか | x402 の標準的な方式は支払い元の署名 (EIP-3009) を使う。口座がコントラクト署名 (ERC-1271) に対応しているかを調べる。対応していなければ、x402 は後回しにする。 |
+
+C は持ち主が確認します。この環境からは `ethglobal.com` に接続できなかったためです。
+
+| 番号 | 知りたいこと |
+| --- | --- |
+| C1 | 締切の正確な時刻と、トラックのルール |
+| C2 | 応募できる賞の数 |
+| C3 | 動画の条件 (長さ、解像度、音声) |
+
+#### 設計のたたき台
+
+調査の結果で変わる可能性があります。B1 から B4 が済むまでは確定しません。
+
+- 支払いコントラクト (仮称 `Budget`) は、口座だけが呼べるようにする。`pay(merchant, amount, orderId)` は、登録済みの店、1 回あたりの上限、期間の合計上限を確かめる。`payLarge(merchant, amount, orderId)` は上限を確かめず、口座側で保留と承認を必須にする。Bloxchain は関数ごとに役割の権限を変えられるので、関数を 2 つに分ける。
+- 口座の宛先登録では、`pay` と `payLarge` の宛先を `Budget` だけにする。Muse の鍵が盗まれても、ほかのコントラクトは呼べない。
+- 最初の買い物先は自前のデモの店にする。店は、チェイン上の支払いイベントと `orderId` で入金を確かめる。
+- ウォレットサービスの API は、`GET /balance`、`POST /payments`、`GET /payments/:id`、`GET /receipts` を想定する。認証はエージェントごとのトークンで行う。
+- 承認用の鍵は、Bot のサービスが持つ。Muse の鍵とは別にする。チャットのボタンでは持ち主のウォレットで署名できないためである。この制約は README に明記する。
+
+#### タスク
+
+1. 調査 B1 から B4 をローカルで済ませる。
+2. `Budget` コントラクトとテストを書く。
+3. 口座の作成と 3 通りの結果を、ローカルで通すスクリプトを書く。
+4. ウォレットサービス (HTTP API) とテストを書く。
+5. Bot (承認、取消、通知) を作る。
+6. デモの店を作る。
+7. Muse から通す。つなぎ方は調査 A の結果に従う。
+8. 公開テストネットで実行し、エクスプローラーのリンクを README に載せる。
+9. README を 1 本の話に書き直す。`package.json` の名前と、テンプレートの説明を整理する。
+10. 動画を撮り、`FEEDBACK.md` を更新し、フォームを出し、提出する。
+
+1 から 6 と 9 は、持ち主の PC がなくても進められます。7 と 8 と 10 は、持ち主の作業が要ります。
+
+#### 既存のものの扱い
+
+- 流用するもの。`demo/bloxchain/governed.mjs` の口座の作成、宛先の登録、役割の付与、許可と拒否の実行、Sepolia 用の関数。`contracts/` の Foundry の構成。
+- 主役から外すもの。TenkaCloud の検収 (`demo/tenkacloud/`)、週次レポートの画面 (`demo/web/`)、`contracts/src/VerifiedEscrow.sol`。削除するかどうかは提出前に決める。
+- [PR 2](https://github.com/susumutomita/AgenticMarkets/pull/2) (TenkaCloud の検収と決済の接続) は未マージである。方針が固まるまでマージしない。
+
+#### 持ち主の作業
+
+- 調査 A と C。
+- Bot のトークンの発行。
+- テスト用ウォレット (持ち主、中継、エージェント) の用意と入金。
+- 公開テストネットでの実行。
+- 動画、フォーム、提出。
+
+#### 未決事項
+
+- Bot の場所。案は Telegram である。公開サーバーなしで、ボタンつきの Bot を動かせる。
+- Muse に何を買わせるか。案は、夜間の定期作業で必要な有料 API を予算内で払い、上限を超えた分だけ Bot に承認依頼が届く場面である。
+- 2 つ目の賞 (ENS か Tachi) を狙うか。ParticleCS の証拠がそろってから決める。
+- 提出文の AI 利用の記載。これまでは ChatGPT、今回からは Claude も関わっている。`docs/submission-draft.md` を提出前に更新する。
+
+#### 検証手順
+
+- `make ci_local`
+- `contracts/` で `forge test`
+- ローカルの Anvil で、3 通りの結果を通すスクリプト
+- ウォレットサービスの HTTP テスト
+- 公開テストネットのエクスプローラーのリンク
+
+#### 進捗ログ
+
+- 2026-12-05: 既存の計画を見直し、Muse の予算口座へ方針を変える案をまとめた。`make ci_local`、`forge test` (4 件)、ローカルの Bloxchain 経路 (許可と拒否) が通ることを確認した。調査 A、B、C は未着手である。コードは変更していない。
+
+---
+
 ### AI 時代のクリーンコード CI プラクティス反映（依存 lifecycle 監査・SHA ピン invariant・CI ミラー） - 2026-07-18
 
 #### 目的
