@@ -4,7 +4,7 @@
 
 ### Muse の予算口座 (Bot 承認つきの Web3 ウォレット) - 2026-12-05
 
-この節だけを読めば着手できるように書いています。別のセッションで続きを行う場合は、「調べること」の A (持ち主の PC で行う) と B (ローカルのチェインで行う) から始めてください。
+この節だけを読めば着手できるように書いています。調査 B の B1 から B4 は、2026-12-05 にローカルの Anvil で行いました。結果は「調査 B の結果」にあり、「設計のたたき台」もそれに合わせて直しています。別のセッションで続きを行う場合は、「調べること」の A (持ち主の PC で行う) と、B5 から B7 (ローカルのチェインで行う) から始めてください。
 
 #### 目的
 
@@ -63,13 +63,13 @@ ETHGlobal Agentic Markets の ParticleCS 賞 (Bloxchain Protocol) に提出し�
 - 公式デプロイ先のテストネットは sepolia、base-sepolia、optimism-sepolia、arbitrum-sepolia、arc-testnet、robinhood-testnet である (`official-deployed-addresses.json`)。
 - `runSepoliaDemo` (`demo/bloxchain/governed.mjs`) はあるが、呼び出すスクリプトがなく、一度も実行されていない。
 
-Bloxchain について、型定義とコントラクトのソースで次を確認しました。動作は未検証です。
+Bloxchain について、型定義とコントラクトのソースで次を確認しました。役割、関数の登録、保留の操作の動作は、調査 B で確かめました (「調査 B の結果」)。
 
 - 役割の設定に `CREATE_ROLE`、`ADD_WALLET`、`ADD_FUNCTION_TO_ROLE` がある。
 - 関数の登録に `REGISTER_FUNCTION` がある。
 - 保留の操作に `EXECUTE_TIME_DELAY_REQUEST`、`EXECUTE_TIME_DELAY_APPROVE`、`EXECUTE_TIME_DELAY_CANCEL`、`SIGN_META_APPROVE`、`SIGN_META_CANCEL` がある。SDK の関数は `executeWithTimeLock`、`approveTimeLockExecution`、`cancelTimeLockExecution` と、それぞれの `WithMetaTx` 版である。
 - 保留時間は 1 日以上 90 日以下である (`BasicAccount.sol` の `MIN_TIME_LOCK_PERIOD = 1 days`)。
-- 金額上限の機能は見当たらない。あるのは、宛先の登録と、役割ごとの関数権限である。フックの仕組み (`getHooks`、`MAX_HOOKS_PER_SELECTOR`) はある。
+- 金額上限の機能は見当たらない。あるのは、宛先の登録と、役割ごとの関数権限である。フックの仕組み (`getHooks`、`MAX_HOOKS_PER_SELECTOR`) はあるが、`BasicAccount` にはフックを設定する関数がない (調査 B4)。
 
 Muse について、Meta の公式ページ (`ai.meta.com/muse`、`muse.ai/security-and-privacy`) で次を確認しました。
 
@@ -100,7 +100,7 @@ A は持ち主の PC で行います。Muse はそこにしかないためです
 
 A2 が通らない場合は、同じ HTTP API を別のエージェントから呼ぶ形に切り替えます。
 
-B はローカルのチェイン (Anvil) で行います。`demo/bloxchain/governed.mjs` を元にします。
+B はローカルのチェイン (Anvil) で行います。`demo/bloxchain/governed.mjs` を元にします。B1 から B4 は 2026-12-05 に行いました。結果は「調査 B の結果」にあります。
 
 | 番号 | 知りたいこと | 結果で決まること |
 | --- | --- | --- |
@@ -120,19 +120,147 @@ C は持ち主が確認します。この環境からは `ethglobal.com` に接�
 | C2 | 応募できる賞の数 |
 | C3 | 動画の条件 (長さ、解像度、音声) |
 
+#### 調査 B の結果 (2026-12-05)
+
+macOS の PC で、ローカルの Anvil (chain id 31337) だけを使って調べました。公開ネットワークには何も送っていません。鍵はスクリプトが実行のたびに作り、どこにも保存しません。Foundry は、インストール済みの `anvil` と `forge` (1.5.1、foundryup で導入) を使いました。この組み合わせでも、既存の `node demo/bloxchain/run-local.mjs` は通りました。
+
+B1 から B4 は、1 本のスクリプト (`demo/bloxchain/investigate-b.mjs`) で続けて確かめます。確認 (assert) が 1 つでも外れると、スクリプトは終了コード 1 で止まります。再現の手順は次のとおりです。
+
+1. `npm ci --prefix demo/bloxchain --ignore-scripts`
+2. `contracts/` で `forge build`
+3. `anvil --host 127.0.0.1 --chain-id 31337 --hardfork osaka --silent`
+4. `make investigate_b`
+
+スクリプトは、npm の `@bloxchain/contracts` 2.0.0 の成果物を Anvil に置き、`BasicFactory` の `cloneBlox` で口座 (`BasicAccount`、保留時間 1 日) を作ります。支払いの宛先には、調査用のコントラクト `contracts/src/PaymentProbe.sol` を置きます。`pay(merchant, amount, orderId)` は、口座からの呼び出しであること、登録済みの店であること、1 回 100 以下であることを確かめます。`payLarge` は店だけを確かめ、金額の上限は確かめません。どちらも資金は動かさず、店ごとの支払額を記録するだけです。本番の `Budget` ではありません。
+
+次の表の「結果」は、すべて Anvil 上の実行で確かめたことです。時間を進めずに確かめています。`evm_increaseTime` を使ったのは、B3 の対照の 1 件だけです。
+
+| 番号 | 結果 | 決まったこと |
+| --- | --- | --- |
+| B1 | できる。`CREATE_ROLE` で `AGENT_ROLE` を作り、`ADD_WALLET` でエージェントの鍵を登録できた。 | 役割は、持ち主、中継、agent の 3 つに分ける。 |
+| B2 | できる。agent に `pay` への `SIGN_META_REQUEST_AND_APPROVE` を与えると、agent の署名だけで上限内の支払いが通った。agent の鍵は 1 回も送信していない。 | 上限内の支払いは、agent が署名し、中継が送る。 |
+| B3 | できる。保留した依頼を、持ち主の署名 (`SIGN_META_APPROVE`) で、保留時間が終わる前に承認できた。取消も、持ち主の鍵の直接の送信と、持ち主の署名の両方で、すぐにできた。 | 保留時間の下限 (1 日) は、承認と取消の場面の妨げにならない。 |
+| B4 | 支払いコントラクトで持つ。`BasicAccount` には、フックを設定する関数がない。 | `Budget` に、金額の上限と店の登録を持たせる。 |
+
+B1 の詳細は次のとおりです。
+
+Anvil で確かめたこと:
+
+- 持ち主が署名し、中継が `roleConfigBatchRequestAndApprove` で送った 1 回のバッチで、`CREATE_ROLE` と `ADD_WALLET` が通った。口座の内側の記録は COMPLETED だった。
+- `getRole` は、名前 `AGENT_ROLE`、上限 1 人、登録 1 人、保護なしを返した。`hasRole` は true を返し、`getWalletRoles` は `AGENT_ROLE` だけを返した。
+
+ソースを読んだだけのこと:
+
+- `ADD_WALLET` と `REVOKE_WALLET` は、保護された役割 (持ち主、中継、復旧) には使えない (`RuntimeRBAC.sol` の `_requireRoleNotProtected`、エラー名は `CannotModifyProtected`)。
+- 作った役割は、権限を与えるまで何もできない。B2 と B3 で、必要な権限を 1 つずつ与えた。
+
+B2 の詳細は次のとおりです。
+
+Anvil で確かめたこと:
+
+- 準備として、持ち主の署名で `REGISTER_FUNCTION` を 2 回行い、`pay` と `payLarge` を登録した。`ADD_TARGET_TO_WHITELIST` で、どちらの宛先も `PaymentProbe` だけにした。`pay` が受け付ける操作は `SIGN_META_REQUEST_AND_APPROVE` と `EXECUTE_META_REQUEST_AND_APPROVE` だけにした。`payLarge` が受け付ける操作は、保留の依頼、承認、取消だけにした。
+- 与えた権限は次の 3 つである。
+  - agent に、`requestAndApproveExecution` (入口の関数) への `SIGN_META_REQUEST_AND_APPROVE`。
+  - agent に、`pay` への `SIGN_META_REQUEST_AND_APPROVE`。
+  - 中継に、`pay` への `EXECUTE_META_REQUEST_AND_APPROVE`。
+- agent が署名し、中継が `requestAndApproveExecution` で送った `pay` (40) は通った。内側の記録は COMPLETED になり、`PaymentProbe` の記録も 40 になった。この時点で、agent の鍵の送信回数は 0 だった。
+- 拒否は、次の 2 つの形で返った。外側の送信が revert する場合と、外側の送信は成功して口座の内側の記録が FAILED になる場合である。Bot とレシートの文言は、この 2 つを分けて決める必要がある (B5 の一部)。
+
+| 場面 | 返り方 | エラー名 |
+| --- | --- | --- |
+| 上限 (100) を超える `pay` (150) | 内側の記録が FAILED | `OverCap` (`PaymentProbe`) |
+| 未登録の店への `pay` | 内側の記録が FAILED | `UnknownMerchant` (`PaymentProbe`) |
+| 宛先として登録していないコントラクトへの `pay` | 外側の送信が revert | `TargetNotWhitelisted` |
+| agent が署名した `payLarge` を、保留なしの 1 回で通す依頼 | 外側の送信が revert | `NoPermission` (引数は送信した中継のアドレス) |
+| agent に `payLarge` への `SIGN_META_REQUEST_AND_APPROVE` を与えるバッチ | 内側の記録が FAILED | `NotSupported` |
+
+- 表の最後の 2 行のとおり、`payLarge` を保留なしで通す経路は、関数の登録の時点で閉じられる。受け付ける操作に `SIGN_META_REQUEST_AND_APPROVE` を入れなければ、どの役割にもその権限を与えられない。
+- 設定のバッチのガスについて、SDK の目安 `GAS_ENVELOPE.guardConfigBatch` (1,000,000) では足りない場合があった。関数 2 つの登録と宛先 2 つの登録を 1 回のバッチで行うと、外側の送信がガス切れで revert した (使用量 970,903)。スクリプトでは、内側に 3,000,000、外側に 3,500,000 を与えている。`FEEDBACK.md` に書く候補である。
+
+ソースを読んだだけのこと:
+
+- 署名者は、入口の関数と実行する関数の両方に、その操作の権限が要る (`EngineBlox.sol` の `_verifyMetaTxCommon`)。送信者も同じである (`_validateExecutionAndHandlerPermissions`)。agent に入口の関数の権限を与えたのは、このためである。
+- 1 つの役割に、同じ関数への署名系の操作 (`SIGN_META_*`) と送信系の操作 (`EXECUTE_META_*`) を一緒に与えることはできない (`ConflictingMetaTxPermissions`)。
+- `REGISTER_FUNCTION` で登録した関数は、権限の `handlerForSelectors` にその関数自身を書く必要がある。`governed.mjs` の `transfer` の権限は入口の関数を書いているが、`transfer` は登録の時点で検査を省く設定のため通っている。
+- `NATIVE_TRANSFER` (ETH の送金) の宛先は、宛先の登録の対象外である (`_validateTargetWhitelist`)。agent にこの権限を与えると、任意の宛先へ送れる。
+
+B3 の詳細は次のとおりです。
+
+Anvil で、時間を進めずに確かめたこと:
+
+- agent の鍵が `executeWithTimeLock` を自分で送り、`payLarge` (500) を保留にできた。記録は PENDING で、`releaseTime` は送信の 1 日後だった。この送信には、agent の鍵に ETH が要る。保留の依頼には、署名だけで依頼する形 (meta-tx) がない。
+- 同じ依頼は、中継の鍵からも送れた。中継に `executeWithTimeLock` と `payLarge` への `EXECUTE_TIME_DELAY_REQUEST` を与えた場合である。このとき記録の依頼者は中継になり、agent の署名はチェイン上に残らない。
+- 持ち主の鍵が保留の直後に `approveTimeLockExecution` を送ると、`BeforeReleaseTime` で revert した。
+- 持ち主が `SIGN_META_APPROVE` で署名し、中継が `approveTimeLockExecutionWithMetaTx` で送ると、その場で通った。承認したブロックの時刻は、`releaseTime` より約 1 日前だった。内側の記録は COMPLETED になり、`PaymentProbe` の記録も 500 増えた。
+- agent が自分の保留を `SIGN_META_APPROVE` で承認しようとすると、`SignerNotAuthorized` で revert した。
+- 取消は、2 つの形の両方で、保留の直後に通った。持ち主の鍵による `cancelTimeLockExecution` と、持ち主の署名を中継が送る `cancelTimeLockExecutionWithMetaTx` である。記録は CANCELLED になり、支払いは起きなかった。中継が依頼した保留も、同じ形で取り消せた。
+- このために、次の権限を与えた。
+  - agent に、`executeWithTimeLock` と `payLarge` への `EXECUTE_TIME_DELAY_REQUEST`。
+  - 持ち主に、`payLarge` への `EXECUTE_TIME_DELAY_APPROVE`、`EXECUTE_TIME_DELAY_CANCEL`、`SIGN_META_APPROVE`、`SIGN_META_CANCEL`。
+  - 中継に、`payLarge` への `EXECUTE_TIME_DELAY_REQUEST`、`EXECUTE_META_APPROVE`、`EXECUTE_META_CANCEL` と、`executeWithTimeLock` への `EXECUTE_TIME_DELAY_REQUEST`。
+- 承認と取消の入口の関数への権限は、口座の作成時から持ち主と中継にあった。スクリプトでは与えていない。
+
+Anvil で、時間を進めて確かめたこと:
+
+- `evm_increaseTime` で 1 日と 1 秒進めたあと、持ち主の鍵による `approveTimeLockExecution` が通った。保留時間を待ってから承認する形も動く。この確認は、スクリプトの最後に 1 回だけ行う。
+
+ソースを読んだだけのこと:
+
+- 署名による承認は `releaseTime` を見ない。ソースのコメントに、意図した設計だと書かれている (`EngineBlox.sol` の `_txApprovalWithMetaTx`)。
+- 取消は、直接でも署名でも `releaseTime` を見ない (`txCancellation`、`txCancellationWithMetaTx`)。
+- 署名には期限 (deadline) がある。スクリプトでは 600 秒にした。Bot のボタンが押されるまでの時間に合わせて決める。
+
+B4 の詳細は次のとおりです。
+
+Anvil で確かめたこと:
+
+- `BasicAccount` の ABI には `getHooks` があり、`setHook` と `clearHook` はない。
+- 口座に `setHook(bytes4,address)` を送ると、`NotSupported` で revert した。知らない関数を受けたときの `fallback` の動作である。
+- `getHooks` は、`pay` と `payLarge` のどちらにも空の配列を返した (持ち主として読んだ)。
+- `EngineBlox` の `MAX_HOOKS_PER_SELECTOR` は 100 だった。
+- コントラクトで持つ上限は、B2 の表のとおりに動いた (`OverCap`、`UnknownMerchant`)。
+
+ソースを読んだだけのこと:
+
+- フックを設定する `_setHook` と `_clearHook` は `internal` で、外からは呼べない (`BaseStateMachine.sol`)。
+- 設定のバッチで選べる操作は、宛先の登録と解除、関数の登録と解除の 4 つである (`GuardController.sol` の `_executeGuardConfigBatch`)。フックを設定する操作はない。
+- 設定されたフックを実行のときに呼ぶ処理は、見当たらない。フックの一覧を読むのは `getHooks` だけである。実行のあとに呼ばれる `_postActionHook` は、中身のない `virtual` 関数である。
+- フックを使うには、`Account` を継承した口座を自分で書き、`_postActionHook` を上書きしてデプロイすることになる。
+
+上限は、支払いコントラクト (`Budget`) で持つことにしました。理由は次の 3 つです。
+
+- 公式の `BasicFactory` で作る `BasicAccount` では、フックを設定できない。設定できたとしても、呼ばれる仕組みがない。
+- 口座を自作すると、賞の条件にある「公式のデプロイアドレスを使う」と合わない恐れがある。募集文は口座の拡張を任意としているが、拡張した口座を公式のファクトリーで作る方法は見当たらない。
+- コントラクトの上限なら、拒否はエラー名つきで、口座の記録 (FAILED) としてチェイン上に残る。
+
+代わりに、上限を超えた `pay` でも外側の送信は成功し、中継のガスは使われます。
+
+調査 B で残ったことは次のとおりです。
+
+- B5 (拒否のエラー名) は、B2 の表の分だけ分かった。Bot とレシートの文言は決めていない。
+- B6 と B7 は未着手である。
+- 公式のテストネットでは、何も確かめていない。公式のデプロイで `REGISTER_FUNCTION` から B3 までが同じように通るかは、テストネットで最初に確かめる。
+- 期間の合計上限は、`PaymentProbe` に入れていない。`Budget` で書く。
+
 #### 設計のたたき台
 
-調査の結果で変わる可能性があります。B1 から B4 が済むまでは確定しません。
+B1 から B4 の結果 (2026-12-05) に合わせて直しました。B5 から B7 と、公式のテストネットでの確認の結果で変わる可能性があります。
 
-- 支払いコントラクト (仮称 `Budget`) は、口座だけが呼べるようにする。`pay(merchant, amount, orderId)` は、登録済みの店、1 回あたりの上限、期間の合計上限を確かめる。`payLarge(merchant, amount, orderId)` は上限を確かめず、口座側で保留と承認を必須にする。Bloxchain は関数ごとに役割の権限を変えられるので、関数を 2 つに分ける。
-- 口座の宛先登録では、`pay` と `payLarge` の宛先を `Budget` だけにする。Muse の鍵が盗まれても、ほかのコントラクトは呼べない。
+- 支払いコントラクト (仮称 `Budget`) は、口座だけが呼べるようにする。`pay(merchant, amount, orderId)` は、登録済みの店、1 回あたりの上限、期間の合計上限を確かめる。`payLarge(merchant, amount, orderId)` は店だけを確かめ、金額の上限は確かめない。上限を `Budget` で持つのは、公式の口座ではフックを使えないためである (B4)。
+- 口座では、`pay` と `payLarge` を `REGISTER_FUNCTION` で登録し、どちらの宛先も `Budget` だけにする。エージェントの鍵が盗まれても、ほかのコントラクトは呼べない (B2 の `TargetNotWhitelisted`)。
+- `pay` が受け付ける操作は、`SIGN_META_REQUEST_AND_APPROVE` と `EXECUTE_META_REQUEST_AND_APPROVE` にする。agent が署名し、中継が送る。agent の鍵は ETH を持たなくてよい (B2)。
+- `payLarge` が受け付ける操作からは、`SIGN_META_REQUEST_AND_APPROVE` を外す。これで、どの役割も保留を飛ばせない (B2 の `NotSupported` と `NoPermission`)。
+- 上限を超える支払いは、`payLarge` の保留の依頼 (`executeWithTimeLock`) にする。ウォレットサービスは、送る前に `Budget` の上限を読み、超える支払いを保留に回す。持ち主が Bot で承認すると、持ち主の署名 (`SIGN_META_APPROVE`) を中継が送り、その場で決済される。取消も同じ形で、すぐに効く。1 日の保留時間を待つ必要はない (B3)。
+- 保留の依頼は、中継が送る形を第一案にする。agent の鍵に ETH を持たせずに済むためである。この形では、依頼が agent から来たことを、ウォレットサービスのトークンでしか確かめられない。agent が自分で送る形も動くことは確かめてあり、持ち主が選べる (B3)。
+- 役割は、持ち主、中継、agent (`AGENT_ROLE`) の 3 つにする。agent に与えるのは、`pay` の署名の権限と、agent が自分で保留を依頼する場合の `payLarge` の依頼の権限だけにする。承認、取消、ETH の送金 (`NATIVE_TRANSFER`) の権限は与えない (B1、B3)。
+- 拒否には 2 つの形がある。宛先の登録や権限で止まると、外側の送信が revert する。`Budget` の検査で止まると、外側の送信は成功し、口座の記録が FAILED になる。ウォレットサービスは、どちらも拒否として扱い、Bot とレシートにエラー名を出す (B2)。
 - 最初の買い物先は自前のデモの店にする。店は、チェイン上の支払いイベントと `orderId` で入金を確かめる。
 - ウォレットサービスの API は、`GET /balance`、`POST /payments`、`GET /payments/:id`、`GET /receipts` を想定する。認証はエージェントごとのトークンで行う。
-- 承認用の鍵は、Bot のサービスが持つ。Muse の鍵とは別にする。チャットのボタンでは持ち主のウォレットで署名できないためである。この制約は README に明記する。
+- 承認用の鍵は、Bot のサービスが持つ。エージェントの鍵とは別にする。チャットのボタンでは持ち主のウォレットで署名できないためである。この制約は README に明記する。
 
 #### タスク
 
-1. 調査 B1 から B4 をローカルで済ませる。
+1. 調査 B1 から B4 をローカルで済ませる。2026-12-05 に済んだ。
 2. `Budget` コントラクトとテストを書く。
 3. 口座の作成と 3 通りの結果を、ローカルで通すスクリプトを書く。
 4. ウォレットサービス (HTTP API) とテストを書く。
@@ -171,12 +299,14 @@ C は持ち主が確認します。この環境からは `ethglobal.com` に接�
 - `make ci_local`
 - `contracts/` で `forge test`
 - ローカルの Anvil で、3 通りの結果を通すスクリプト
+- ローカルの Anvil で、調査 B1 から B4 を再現するスクリプト (`make investigate_b`)
 - ウォレットサービスの HTTP テスト
 - 公開テストネットのエクスプローラーのリンク
 
 #### 進捗ログ
 
 - 2026-12-05: 既存の計画を見直し、Muse の予算口座へ方針を変える案をまとめた。`make ci_local`、`forge test` (4 件)、ローカルの Bloxchain 経路 (許可と拒否) が通ることを確認した。調査 A、B、C は未着手である。コードは変更していない。
+- 2026-12-05: 調査 B の B1 から B4 を、macOS 上のローカルの Anvil で行った。4 つとも、`demo/bloxchain/investigate-b.mjs` (`make investigate_b`) で再現できる。B1、B2、B3 はできた。B3 の承認と取消は、時間を進めずにできた。時間を進めたのは、保留時間を待つ形の対照の 1 件だけである。B4 は、`BasicAccount` にフックを設定する関数がないため、上限を支払いコントラクトで持つと決めた。調査用の `contracts/src/PaymentProbe.sol` を足し、`governed.mjs` の補助関数を export した。公開ネットワークには何も送っていない。B5 は一部だけ分かり、B6、B7、C は未着手である。
 
 ---
 
