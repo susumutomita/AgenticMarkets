@@ -459,6 +459,13 @@ export function walletChain(ctx, { fromBlock = 0n } = {}) {
   });
   return {
     readBudget: () => readBudget(ctx),
+    isMerchant: (merchant) =>
+      ctx.client.readContract({
+        address: ctx.budget,
+        abi: budgetCode.abi,
+        functionName: 'merchants',
+        args: [merchant],
+      }),
     pay: (payment) => agentPay(ctx, onChain(payment)),
     hold: (payment) => requestHold(ctx, onChain(payment)),
     readHold: (txId) => readHold(ctx, txId),

@@ -126,11 +126,18 @@ export async function runWalletLocal({ port = 8545 } = {}) {
     );
     assert.equal((await decide(heldForAgent.body.txId, 'cancel')).status, 200);
 
-    // Outcome 3: a merchant that is not listed fails on chain.
+    // Outcome 3: a merchant that is not listed fails on chain, small or large. A large one is
+    // not held and the owner is not asked to approve it.
     const unknown = await pay('5', 'order-2', keys.stranger.address);
     assert.equal(unknown.status, 422);
     assert.equal(unknown.body.status, 'FAILED');
     assert.equal(unknown.body.error, 'UnknownMerchant');
+    const holdsBefore = holds.length;
+    const unknownLarge = await pay('500', 'order-3', keys.stranger.address);
+    assert.equal(unknownLarge.status, 422);
+    assert.equal(unknownLarge.body.route, 'immediate');
+    assert.equal(unknownLarge.body.error, 'UnknownMerchant');
+    assert.equal(holds.length, holdsBefore);
 
     const receipts = await call('GET', '/receipts');
     assert.deepEqual(
@@ -163,6 +170,7 @@ export async function runWalletLocal({ port = 8545 } = {}) {
         agentTokenDecides: agentTokenDecides.status,
         agentSigned: [agentSigned.status, agentSigned.body.error],
         unknownMerchant: [unknown.status, unknown.body.error],
+        unknownMerchantLarge: [unknownLarge.status, unknownLarge.body.error],
         receipts: receipts.body.receipts.length,
       },
       holdsNotified: holds.length,

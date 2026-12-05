@@ -30,6 +30,7 @@ function fakeChain(overrides = {}) {
       remainingThisPeriod: 150n,
       periodLength: 86_400n,
     }),
+    isMerchant: record('isMerchant', true),
     pay: record('pay', { tx: '0xpay', txId: 1n, status: 'COMPLETED' }),
     hold: record('hold', {
       tx: '0xhold',
@@ -94,10 +95,10 @@ describe('ウォレットサービスの支払い', () => {
     assert.equal(body.route, 'immediate');
     assert.equal(body.status, 'COMPLETED');
     assert.equal(body.agent, 'openbot');
-    assert.deepEqual(calls[1], [
-      'pay',
-      { merchant: MERCHANT, amount: 40n, orderId: 'order-1' },
-    ]);
+    assert.deepEqual(
+      calls.find(([name]) => name === 'pay'),
+      ['pay', { merchant: MERCHANT, amount: 40n, orderId: 'order-1' }]
+    );
   });
 
   it('チェインが拒否した支払いは 422 とエラー名で返し、成功に見せない', async (t) => {
@@ -142,6 +143,27 @@ describe('ウォレットサービスの支払い', () => {
     assert.equal(notified.length, 1);
     assert.equal(notified[0].amount, 101n);
     assert.equal(notified[0].txId, 2n);
+  });
+
+  it('未登録の店への支払いは金額にかかわらず pay に回し、保留も通知もしない', async (t) => {
+    const { call, calls, notified } = await serve(t, {
+      chain: {
+        isMerchant: async () => false,
+        pay: async () => ({
+          txId: 5n,
+          status: 'FAILED',
+          error: 'UnknownMerchant',
+        }),
+      },
+    });
+    const { status, body } = await call('POST', '/payments', {
+      body: payment('500'),
+    });
+    assert.equal(status, 422);
+    assert.equal(body.route, 'immediate');
+    assert.equal(body.error, 'UnknownMerchant');
+    assert.ok(!calls.some(([name]) => name === 'hold'));
+    assert.equal(notified.length, 0);
   });
 
   it('期間の残りを超える支払いも保留にする', async (t) => {
@@ -287,6 +309,17 @@ describe('ウォレットサービスの認証', () => {
     });
     assert.equal(response.status, 200);
     assert.equal(response.body.status, 'CANCELLED');
+  });
+
+  it('決定の結果が想定外の状態なら 500 にする', async (t) => {
+    const { call } = await serve(t, {
+      chain: { decide: async () => ({ txId: 2n, status: 'PENDING' }) },
+    });
+    const response = await call('POST', '/holds/2/approve', {
+      token: BOT_TOKEN,
+      body: { meta: { txRecord: { txId: 2n } } },
+    });
+    assert.equal(response.status, 500);
   });
 
   it('署名済みの決定の取引 ID がパスと違えば、中継せずに 400 で返す', async (t) => {

@@ -115,6 +115,7 @@ function parseTxId(text) {
 }
 
 const OUTCOME_STATUS = { COMPLETED: 201, FAILED: 422, REVERTED: 422 };
+const DECISION_STATUS = { ...OUTCOME_STATUS, CANCELLED: 200 };
 
 /**
  * The request handler. `chain` performs the on-chain steps; `agentTokens` maps each agent's
@@ -156,11 +157,16 @@ export function createWalletService({
   async function pay(request) {
     const agent = agentOf(request);
     const payment = parsePayment(await readBody(request));
-    const budget = await chain.readBudget();
+    const [budget, listed] = await Promise.all([
+      chain.readBudget(),
+      chain.isMerchant(payment.merchant),
+    ]);
     const withinCaps =
       payment.amount <= budget.perPaymentCap &&
       payment.amount <= budget.remainingThisPeriod;
-    if (withinCaps) {
+    // An unlisted merchant goes to pay whatever the amount, so the chain refuses it
+    // (UnknownMerchant) instead of the owner being asked to approve it.
+    if (withinCaps || !listed) {
       const outcome = await chain.pay(payment);
       return [
         OUTCOME_STATUS[outcome.status] ?? 500,
@@ -193,7 +199,7 @@ export function createWalletService({
       );
     }
     const outcome = await chain.decide(decision, meta);
-    return [OUTCOME_STATUS[outcome.status] ?? 200, outcome];
+    return [DECISION_STATUS[outcome.status] ?? 500, outcome];
   }
 
   async function route(request) {
