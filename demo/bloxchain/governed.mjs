@@ -50,7 +50,7 @@ const packages = new URL(
   './node_modules/@bloxchain/contracts/artifacts/',
   import.meta.url
 );
-const artifact = (name) =>
+export const artifact = (name) =>
   JSON.parse(readFileSync(new URL(`${name}.json`, packages), 'utf8'));
 
 function linkedCode({ bytecode, linkReferences }, addresses) {
@@ -75,7 +75,7 @@ function linkedCode({ bytecode, linkReferences }, addresses) {
   return `0x${code}`;
 }
 
-async function mined(client, hash) {
+export async function mined(client, hash) {
   const receipt = await client.waitForTransactionReceipt({
     hash,
     timeout: 30_000,
@@ -84,14 +84,14 @@ async function mined(client, hash) {
   return receipt;
 }
 
-async function deploy(client, wallet, abi, bytecode, args = []) {
+export async function deploy(client, wallet, abi, bytecode, args = []) {
   const tx = await wallet.deployContract({ abi, bytecode, args });
   const receipt = await mined(client, tx);
   assert.ok(receipt.contractAddress);
   return receipt.contractAddress;
 }
 
-async function upstreamFixture(client, wallet) {
+export async function upstreamFixture(client, wallet) {
   const libraries = {};
   for (const name of [
     'EngineBlox',
@@ -159,7 +159,7 @@ function signerFor(client, chain, treasury, ownerAddress, signDigest) {
   };
 }
 
-async function applied(client, tx) {
+export async function applied(client, tx) {
   const receipt = await mined(client, tx.hash);
   const results = assertInnerSuccess(receipt);
   assert.ok(
@@ -233,7 +233,7 @@ async function configure(client, treasury, reward, setup) {
   return { guard: guardTx.transactionHash, roles: rolesTx.transactionHash };
 }
 
-function fundedFixture(port) {
+export function fundedFixture(port) {
   assert.ok(Number.isInteger(port) && port > 0 && port < 65536);
   const endpoint = `http://127.0.0.1:${port}`;
   const chain = defineChain({
