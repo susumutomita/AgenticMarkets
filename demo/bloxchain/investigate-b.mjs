@@ -197,8 +197,8 @@ async function ownerBatch(ctx, kind, actions) {
   const definition = guardKind
     ? addresses.GuardControllerDefinitions
     : addresses.RuntimeRBACDefinitions;
-  // GAS_ENVELOPE.guardConfigBatch (1,000,000) runs out of gas when one batch registers two
-  // functions and whitelists two targets, so the guard batch gets a larger envelope here.
+  // With GAS_ENVELOPE.guardConfigBatch (1,000,000) as both limits, this batch (two
+  // REGISTER_FUNCTION, two whitelist adds) reverted once at 970,903 gas used; out of gas inferred.
   const gas = guardKind ? GUARD_BATCH_GAS : GAS_ENVELOPE.roleConfigBatch;
   const meta = await owner.forNew({
     handler: guardKind
@@ -254,9 +254,15 @@ async function setup(port) {
   );
   assert.equal(await client.getChainId(), 31337);
   const keys = Object.fromEntries(
-    ['owner', 'relay', 'agent', 'recovery', 'merchant', 'stranger'].map(
-      (name) => [name, privateKeyToAccount(generatePrivateKey())]
-    )
+    [
+      'owner',
+      'relay',
+      'agent',
+      'approver',
+      'recovery',
+      'merchant',
+      'stranger',
+    ].map((name) => [name, privateKeyToAccount(generatePrivateKey())])
   );
   for (const name of ['owner', 'relay']) {
     await client.request({
@@ -330,6 +336,7 @@ async function setup(port) {
   };
   ctx.owner = metaSigner(ctx, keys.owner);
   ctx.agent = metaSigner(ctx, keys.agent);
+  ctx.approver = metaSigner(ctx, keys.approver);
   assert.equal(await ctx.reader.getTimeLockPeriodSec(), ONE_DAY);
   return ctx;
 }
@@ -655,7 +662,11 @@ async function b3(ctx) {
     const heldReceipt = await mined(ctx.client, tx.hash);
     const txId = txIdFromReceipt(heldReceipt, { address: ctx.account });
     const record = await ctx.reader.getTransaction(txId);
+    const requested = await ctx.client.getBlock({
+      blockNumber: heldReceipt.blockNumber,
+    });
     assert.equal(Number(record.status), TxStatus.PENDING);
+    assert.equal(record.releaseTime - requested.timestamp, ONE_DAY);
     assert.equal(
       record.params.requester.toLowerCase(),
       requester.address.toLowerCase()
@@ -772,6 +783,99 @@ async function b3(ctx) {
   );
   assert.equal(relayHoldCancel.status, 'CANCELLED');
 
+  // A role with only approve and cancel signing rights can stand in for the owner key.
+  const approverRoleName = 'APPROVER_ROLE';
+  const approverRole = keccak256(toHex(approverRoleName));
+  const rbacDefinition = ctx.addresses.RuntimeRBACDefinitions;
+  const approverSetup = await ownerBatch(ctx, 'roles', [
+    {
+      actionType: RoleConfigActionType.CREATE_ROLE,
+      data: encodeCreateRole(ctx.client, rbacDefinition, approverRoleName, 1n),
+    },
+    {
+      actionType: RoleConfigActionType.ADD_WALLET,
+      data: encodeAddWallet(
+        ctx.client,
+        rbacDefinition,
+        approverRole,
+        ctx.keys.approver.address
+      ),
+    },
+    grant(
+      ctx,
+      approverRole,
+      GC.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR,
+      [TxAction.SIGN_META_APPROVE],
+      [GC.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR]
+    ),
+    grant(
+      ctx,
+      approverRole,
+      GC.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR,
+      [TxAction.SIGN_META_CANCEL],
+      [GC.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR]
+    ),
+    grant(
+      ctx,
+      approverRole,
+      payLarge,
+      [TxAction.SIGN_META_APPROVE, TxAction.SIGN_META_CANCEL],
+      [payLarge]
+    ),
+  ]);
+  assert.equal(approverSetup.outcome.status, 'COMPLETED');
+  const approverHeld = await hold('b3-approver-approve');
+  const approverApprove = await relayedMeta(
+    'approveTimeLockExecutionWithMetaTx',
+    await ctx.approver.forExisting(
+      approverHeld.txId,
+      GC.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR,
+      TxAction.SIGN_META_APPROVE
+    )
+  );
+  assert.equal(approverApprove.status, 'COMPLETED');
+  assert.ok(approverApprove.blockTime < approverHeld.releaseTime);
+  assert.equal(await paidTo(ctx, merchant), 40n + 1000n);
+  const approverCancelHeld = await hold('b3-approver-cancel');
+  const approverCancel = await relayedMeta(
+    'cancelTimeLockExecutionWithMetaTx',
+    await ctx.approver.forExisting(
+      approverCancelHeld.txId,
+      GC.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR,
+      TxAction.SIGN_META_CANCEL
+    )
+  );
+  assert.equal(approverCancel.status, 'CANCELLED');
+  // The approver key cannot change the account's rules.
+  const guardDefinition = ctx.addresses.GuardControllerDefinitions;
+  const approverConfig = await onChainRevert(ctx.client, ctx.relay, {
+    address: ctx.account,
+    abi: ctx.guard.abi,
+    functionName: 'guardConfigBatchRequestAndApprove',
+    args: [
+      await ctx.approver.forNew({
+        handler: GC.GUARD_CONFIG_BATCH_META_SELECTOR,
+        action: TxAction.SIGN_META_REQUEST_AND_APPROVE,
+        target: ctx.account,
+        selector: GC.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
+        operation: GC_OP.CONTROLLER_CONFIG_BATCH,
+        params: guardConfigBatchExecutionParams(ctx.client, guardDefinition, [
+          {
+            actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
+            data: encodeAddTargetToWhitelist(
+              ctx.client,
+              guardDefinition,
+              pay,
+              ctx.unlistedProbe
+            ),
+          },
+        ]),
+        gas: GUARD_BATCH_GAS,
+      }),
+    ],
+  });
+  assert.equal(approverConfig.error, 'SignerNotAuthorized');
+
   // Last, and only here, move chain time forward to show the direct path after the hold.
   const fourth = await hold('b3-direct-approve-after-evm-increaseTime');
   await ctx.client.request({
@@ -793,7 +897,7 @@ async function b3(ctx) {
     ...innerOutcome(approveReceipt, ctx.account),
   };
   assert.equal(directAfterIncrease.status, 'COMPLETED');
-  assert.equal(await paidTo(ctx, merchant), 40n + 1000n);
+  assert.equal(await paidTo(ctx, merchant), 40n + 1500n);
 
   return {
     verified: 'anvil',
@@ -801,9 +905,15 @@ async function b3(ctx) {
     grants: receipt.transactionHash,
     timeLockPeriodSec: Number(ONE_DAY),
     agentNeedsGas: true,
-    held: [first, second, third, relayHeld, fourth].map(
-      ({ txId, requester, tx }) => ({ txId, requester, tx })
-    ),
+    held: [
+      first,
+      second,
+      third,
+      relayHeld,
+      approverHeld,
+      approverCancelHeld,
+      fourth,
+    ].map(({ txId, requester, tx }) => ({ txId, requester, tx })),
     withoutTimeTravel: {
       directApproveEarly,
       metaApprove: { ...metaApprove, releaseTime: first.releaseTime },
@@ -811,6 +921,12 @@ async function b3(ctx) {
       directCancel: { ...directCancel, releaseTime: second.releaseTime },
       metaCancel: { ...metaCancel, releaseTime: third.releaseTime },
       relayHoldCancel,
+      approverRole: {
+        setup: approverSetup.receipt.transactionHash,
+        approve: { ...approverApprove, releaseTime: approverHeld.releaseTime },
+        cancel: approverCancel,
+        changeRules: approverConfig,
+      },
     },
     withEvmIncreaseTime: { directAfterIncrease },
   };

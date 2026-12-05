@@ -139,7 +139,7 @@ B1 から B4 は、1 本のスクリプト (`demo/bloxchain/investigate-b.mjs`) 
 | --- | --- | --- |
 | B1 | できる。`CREATE_ROLE` で `AGENT_ROLE` を作り、`ADD_WALLET` でエージェントの鍵を登録できた。 | 役割は、持ち主、中継、agent の 3 つに分ける。 |
 | B2 | できる。agent に `pay` への `SIGN_META_REQUEST_AND_APPROVE` を与えると、agent の署名だけで上限内の支払いが通った。agent の鍵は 1 回も送信していない。 | 上限内の支払いは、agent が署名し、中継が送る。 |
-| B3 | できる。保留した依頼を、持ち主の署名 (`SIGN_META_APPROVE`) で、保留時間が終わる前に承認できた。取消も、持ち主の鍵の直接の送信と、持ち主の署名の両方で、すぐにできた。 | 保留時間の下限 (1 日) は、承認と取消の場面の妨げにならない。 |
+| B3 | できる。保留した依頼を、持ち主の署名 (`SIGN_META_APPROVE`) で、保留時間が終わる前に承認できた。取消も、持ち主の鍵の直接の送信と、持ち主の署名の両方で、すぐにできた。承認と取消だけを持つ役割の署名でも、同じことができた。 | 保留時間の下限 (1 日) は、承認と取消の場面の妨げにならない。Bot には、持ち主の鍵ではなく承認用の役割の鍵を持たせられる。 |
 | B4 | 支払いコントラクトで持つ。`BasicAccount` には、フックを設定する関数がない。 | `Budget` に、金額の上限と店の登録を持たせる。 |
 
 B1 の詳細は次のとおりです。
@@ -175,7 +175,7 @@ Anvil で確かめたこと:
 | agent に `payLarge` への `SIGN_META_REQUEST_AND_APPROVE` を与えるバッチ | 内側の記録が FAILED | `NotSupported` |
 
 - 表の最後の 2 行のとおり、`payLarge` を保留なしで通す経路は、関数の登録の時点で閉じられる。受け付ける操作に `SIGN_META_REQUEST_AND_APPROVE` を入れなければ、どの役割にもその権限を与えられない。
-- 設定のバッチのガスについて、SDK の目安 `GAS_ENVELOPE.guardConfigBatch` (1,000,000) では足りない場合があった。関数 2 つの登録と宛先 2 つの登録を 1 回のバッチで行うと、外側の送信がガス切れで revert した (使用量 970,903)。スクリプトでは、内側に 3,000,000、外側に 3,500,000 を与えている。`FEEDBACK.md` に書く候補である。
+- 設定のバッチのガスについて、調べている途中で 1 回だけ次のことが起きた。SDK の目安 `GAS_ENVELOPE.guardConfigBatch` (1,000,000) を外側と内側の両方に使い、関数 2 つの登録と宛先 2 つの登録を 1 回のバッチで送ると、外側の送信が revert した。使用量は 970,903 で、ガス切れと推定した。スクリプトは内側に 3,000,000、外側に 3,500,000 を与えて通している。この失敗はスクリプトでは再現していない。`FEEDBACK.md` に書く前に、もう一度確かめる。
 
 ソースを読んだだけのこと:
 
@@ -188,7 +188,7 @@ B3 の詳細は次のとおりです。
 
 Anvil で、時間を進めずに確かめたこと:
 
-- agent の鍵が `executeWithTimeLock` を自分で送り、`payLarge` (500) を保留にできた。記録は PENDING で、`releaseTime` は送信の 1 日後だった。この送信には、agent の鍵に ETH が要る。保留の依頼には、署名だけで依頼する形 (meta-tx) がない。
+- agent の鍵が `executeWithTimeLock` を自分で送り、`payLarge` (500) を保留にできた。記録は PENDING で、`releaseTime` は依頼したブロックの時刻のちょうど 1 日後だった。この送信には、agent の鍵に ETH が要る。
 - 同じ依頼は、中継の鍵からも送れた。中継に `executeWithTimeLock` と `payLarge` への `EXECUTE_TIME_DELAY_REQUEST` を与えた場合である。このとき記録の依頼者は中継になり、agent の署名はチェイン上に残らない。
 - 持ち主の鍵が保留の直後に `approveTimeLockExecution` を送ると、`BeforeReleaseTime` で revert した。
 - 持ち主が `SIGN_META_APPROVE` で署名し、中継が `approveTimeLockExecutionWithMetaTx` で送ると、その場で通った。承認したブロックの時刻は、`releaseTime` より約 1 日前だった。内側の記録は COMPLETED になり、`PaymentProbe` の記録も 500 増えた。
@@ -199,6 +199,7 @@ Anvil で、時間を進めずに確かめたこと:
   - 持ち主に、`payLarge` への `EXECUTE_TIME_DELAY_APPROVE`、`EXECUTE_TIME_DELAY_CANCEL`、`SIGN_META_APPROVE`、`SIGN_META_CANCEL`。
   - 中継に、`payLarge` への `EXECUTE_TIME_DELAY_REQUEST`、`EXECUTE_META_APPROVE`、`EXECUTE_META_CANCEL` と、`executeWithTimeLock` への `EXECUTE_TIME_DELAY_REQUEST`。
 - 承認と取消の入口の関数への権限は、口座の作成時から持ち主と中継にあった。スクリプトでは与えていない。
+- 持ち主の鍵の代わりに、承認と取消の署名だけを持つ役割 (`APPROVER_ROLE`) を作れた。この役割には、承認と取消の入口の関数への `SIGN_META_APPROVE` と `SIGN_META_CANCEL`、`payLarge` への同じ 2 つを与えた。この役割の署名で、保留をその場で承認でき、取り消すこともできた。この役割の鍵が設定のバッチ (宛先の追加) に署名すると、`SignerNotAuthorized` で revert した。
 
 Anvil で、時間を進めて確かめたこと:
 
@@ -206,6 +207,7 @@ Anvil で、時間を進めて確かめたこと:
 
 ソースを読んだだけのこと:
 
+- 保留の依頼 (`executeWithTimeLock`) には、署名だけで依頼する形 (meta-tx) がない。依頼する鍵が自分で送る。
 - 署名による承認は `releaseTime` を見ない。ソースのコメントに、意図した設計だと書かれている (`EngineBlox.sol` の `_txApprovalWithMetaTx`)。
 - 取消は、直接でも署名でも `releaseTime` を見ない (`txCancellation`、`txCancellationWithMetaTx`)。
 - 署名には期限 (deadline) がある。スクリプトでは 600 秒にした。Bot のボタンが押されるまでの時間に合わせて決める。
@@ -252,11 +254,11 @@ B1 から B4 の結果 (2026-12-05) に合わせて直しました。B5 から B
 - `payLarge` が受け付ける操作からは、`SIGN_META_REQUEST_AND_APPROVE` を外す。これで、どの役割も保留を飛ばせない (B2 の `NotSupported` と `NoPermission`)。
 - 上限を超える支払いは、`payLarge` の保留の依頼 (`executeWithTimeLock`) にする。ウォレットサービスは、送る前に `Budget` の上限を読み、超える支払いを保留に回す。持ち主が Bot で承認すると、持ち主の署名 (`SIGN_META_APPROVE`) を中継が送り、その場で決済される。取消も同じ形で、すぐに効く。1 日の保留時間を待つ必要はない (B3)。
 - 保留の依頼は、中継が送る形を第一案にする。agent の鍵に ETH を持たせずに済むためである。この形では、依頼が agent から来たことを、ウォレットサービスのトークンでしか確かめられない。agent が自分で送る形も動くことは確かめてあり、持ち主が選べる (B3)。
-- 役割は、持ち主、中継、agent (`AGENT_ROLE`) の 3 つにする。agent に与えるのは、`pay` の署名の権限と、agent が自分で保留を依頼する場合の `payLarge` の依頼の権限だけにする。承認、取消、ETH の送金 (`NATIVE_TRANSFER`) の権限は与えない (B1、B3)。
+- 役割は、持ち主、中継、agent (`AGENT_ROLE`)、承認 (`APPROVER_ROLE`) の 4 つにする。agent に与えるのは、`pay` の署名の権限と、agent が自分で保留を依頼する場合の `payLarge` の依頼の権限だけにする。承認、取消、ETH の送金 (`NATIVE_TRANSFER`) の権限は与えない (B1、B3)。
 - 拒否には 2 つの形がある。宛先の登録や権限で止まると、外側の送信が revert する。`Budget` の検査で止まると、外側の送信は成功し、口座の記録が FAILED になる。ウォレットサービスは、どちらも拒否として扱い、Bot とレシートにエラー名を出す (B2)。
 - 最初の買い物先は自前のデモの店にする。店は、チェイン上の支払いイベントと `orderId` で入金を確かめる。
 - ウォレットサービスの API は、`GET /balance`、`POST /payments`、`GET /payments/:id`、`GET /receipts` を想定する。認証はエージェントごとのトークンで行う。
-- 承認用の鍵は、Bot のサービスが持つ。エージェントの鍵とは別にする。チャットのボタンでは持ち主のウォレットで署名できないためである。この制約は README に明記する。
+- 承認用の鍵は、Bot のサービスが持つ。チャットのボタンでは持ち主のウォレットで署名できないためである。この鍵は持ち主の鍵ではなく、承認と取消の署名だけを持つ `APPROVER_ROLE` の鍵にする。持ち主の鍵は、関数の登録、宛先の登録、役割の変更もできるためである。`APPROVER_ROLE` の鍵では、口座のルールを変えられない (B3 の `SignerNotAuthorized`)。持ち主の鍵は Bot に置かず、エージェントの鍵とも分ける。この制約は README に明記する。
 
 #### タスク
 
@@ -306,7 +308,7 @@ B1 から B4 の結果 (2026-12-05) に合わせて直しました。B5 から B
 #### 進捗ログ
 
 - 2026-12-05: 既存の計画を見直し、Muse の予算口座へ方針を変える案をまとめた。`make ci_local`、`forge test` (4 件)、ローカルの Bloxchain 経路 (許可と拒否) が通ることを確認した。調査 A、B、C は未着手である。コードは変更していない。
-- 2026-12-05: 調査 B の B1 から B4 を、macOS 上のローカルの Anvil で行った。4 つとも、`demo/bloxchain/investigate-b.mjs` (`make investigate_b`) で再現できる。B1、B2、B3 はできた。B3 の承認と取消は、時間を進めずにできた。時間を進めたのは、保留時間を待つ形の対照の 1 件だけである。B4 は、`BasicAccount` にフックを設定する関数がないため、上限を支払いコントラクトで持つと決めた。調査用の `contracts/src/PaymentProbe.sol` を足し、`governed.mjs` の補助関数を export した。公開ネットワークには何も送っていない。B5 は一部だけ分かり、B6、B7、C は未着手である。
+- 2026-12-05: 調査 B の B1 から B4 を、macOS 上のローカルの Anvil で行った。4 つとも、`demo/bloxchain/investigate-b.mjs` (`make investigate_b`) で再現できる。B1、B2、B3 はできた。B3 の承認と取消は、時間を進めずにできた。時間を進めたのは、保留時間を待つ形の対照の 1 件だけである。B4 は、`BasicAccount` にフックを設定する関数がないため、上限を支払いコントラクトで持つと決めた。承認と取消だけを持つ `APPROVER_ROLE` も Anvil で確かめ、設計のたたき台で Bot の鍵をこの役割にした。調査用の `contracts/src/PaymentProbe.sol` とその forge のテストを足し、`governed.mjs` の補助関数を export した。公開ネットワークには何も送っていない。B5 は一部だけ分かり、B6、B7、C は未着手である。
 
 ---
 
