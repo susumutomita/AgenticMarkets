@@ -5,28 +5,18 @@ import { readFileSync } from 'node:fs';
 import {
   ALL_ERROR_ABI,
   BasicFactory,
-  createBitmapFromActions,
   EngineBlox,
-  encodeAddFunctionToRole,
   encodeAddTargetToWhitelist,
   encodeAddWallet,
   encodeCreateRole,
   encodeRegisterFunction,
-  explainError,
-  GAS_ENVELOPE,
   GUARD_CONTROLLER_FUNCTION_SELECTORS as GC,
   GUARD_CONTROLLER_OPERATION_TYPES as GC_OP,
   GuardConfigActionType,
   GuardController,
   guardConfigBatchExecutionParams,
-  MetaTransactionSigner,
-  metaTxDeadlineFor,
-  RUNTIME_RBAC_FUNCTION_SELECTORS as RBAC,
-  RUNTIME_RBAC_OPERATION_TYPES as RBAC_OP,
   RoleConfigActionType,
   RuntimeRBAC,
-  readInnerOutcomes,
-  roleConfigBatchExecutionParams,
   TxAction,
   TxStatus,
   txIdFromReceipt,
@@ -39,11 +29,19 @@ import {
   parseAbiParameters,
   parseEther,
   parseEventLogs,
-  recoverAddress,
   toFunctionSelector,
   toHex,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import {
+  GUARD_BATCH_GAS,
+  grant,
+  metaSigner,
+  ownerBatch,
+  innerOutcome as recordedOutcome,
+  onChainRevert as revertedWith,
+  SEND_GAS,
+} from './account-kit.mjs';
 import {
   artifact,
   deploy,
@@ -63,9 +61,6 @@ const paymentOperation = keccak256(toHex(PAYMENT_OPERATION));
 const ONE_DAY = 86_400n;
 const CAP = 100n;
 const CALL_GAS = 200_000n;
-const SEND_GAS = 1_500_000n;
-const GUARD_BATCH_GAS = 3_000_000n;
-const BATCH_OVERHEAD_GAS = 500_000n;
 
 const probeCode = JSON.parse(
   readFileSync(
@@ -80,7 +75,6 @@ const errorAbi = [
   ...ALL_ERROR_ABI,
   ...probeCode.abi.filter(({ type }) => type === 'error'),
 ];
-const bitmap = (...actions) => createBitmapFromActions(actions);
 const order = (label) => keccak256(toHex(label));
 const payArgs = (merchant, amount, label) =>
   encodeAbiParameters(parseAbiParameters('address, uint256, bytes32'), [
@@ -88,161 +82,10 @@ const payArgs = (merchant, amount, label) =>
     amount,
     order(label),
   ]);
-
-function innerOutcome(receipt, account) {
-  const outcomes = readInnerOutcomes(receipt, {
-    address: account,
-    abi: errorAbi,
-  });
-  assert.equal(outcomes.length, 1, 'Expected exactly one inner record');
-  const [outcome] = outcomes;
-  return {
-    txId: outcome.txId,
-    status: outcome.statusName,
-    error: outcome.failure?.errorName,
-  };
-}
-
-/** An outer revert: name it from eth_call, then prove it on chain with a mined reverted tx. */
-async function onChainRevert(client, wallet, call) {
-  const request = { ...call, abi: [...call.abi, ...errorAbi], gas: SEND_GAS };
-  let explained;
-  try {
-    await client.simulateContract({ ...request, account: wallet.account });
-  } catch (error) {
-    explained = explainError(error, { abi: errorAbi });
-  }
-  assert.ok(explained, `${call.functionName} unexpectedly succeeded`);
-  assert.equal(explained.kind, 'revert', explained.message);
-  const hash = await wallet.writeContract(request);
-  const receipt = await client.waitForTransactionReceipt({
-    hash,
-    timeout: 30_000,
-  });
-  assert.equal(receipt.status, 'reverted');
-  return { error: explained.errorName, args: explained.args, tx: hash };
-}
-
-function metaSigner(ctx, key) {
-  const reader = new GuardController(
-    ctx.client,
-    undefined,
-    ctx.account,
-    ctx.chain
-  );
-  const builder = new MetaTransactionSigner(
-    ctx.client,
-    undefined,
-    ctx.account,
-    ctx.chain
-  );
-  const params = async (handler, action) =>
-    reader.createMetaTxParams(
-      ctx.account,
-      handler,
-      action,
-      await metaTxDeadlineFor(ctx.client, 600),
-      0n,
-      key.address
-    );
-  const signed = async (unsigned) => {
-    const signature = await key.sign({ hash: unsigned.message });
-    const recovered = await recoverAddress({
-      hash: unsigned.message,
-      signature,
-    });
-    assert.equal(recovered.toLowerCase(), key.address.toLowerCase());
-    return { ...unsigned, signature };
-  };
-  return {
-    address: key.address,
-    async forNew({
-      handler,
-      action,
-      target,
-      selector,
-      params: data,
-      gas,
-      operation,
-    }) {
-      return signed(
-        await builder.createUnsignedMetaTransactionForNew(
-          {
-            requester: key.address,
-            target,
-            value: 0n,
-            gasLimit: gas,
-            operationType: operation,
-            executionSelector: selector,
-            executionParams: data,
-          },
-          await params(handler, action)
-        )
-      );
-    },
-    async forExisting(txId, handler, action) {
-      return signed(
-        await builder.createUnsignedMetaTransactionForExisting(
-          txId,
-          await params(handler, action)
-        )
-      );
-    },
-  };
-}
-
-async function ownerBatch(ctx, kind, actions) {
-  const { client, addresses, owner, guard, roles, relay } = ctx;
-  const guardKind = kind === 'guard';
-  const definition = guardKind
-    ? addresses.GuardControllerDefinitions
-    : addresses.RuntimeRBACDefinitions;
-  // With GAS_ENVELOPE.guardConfigBatch (1,000,000) as both limits, this batch (two
-  // REGISTER_FUNCTION, two whitelist adds) reverted once at 970,903 gas used; out of gas inferred.
-  const gas = guardKind ? GUARD_BATCH_GAS : GAS_ENVELOPE.roleConfigBatch;
-  const meta = await owner.forNew({
-    handler: guardKind
-      ? GC.GUARD_CONFIG_BATCH_META_SELECTOR
-      : RBAC.ROLE_CONFIG_BATCH_META_SELECTOR,
-    action: TxAction.SIGN_META_REQUEST_AND_APPROVE,
-    target: ctx.account,
-    selector: guardKind
-      ? GC.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR
-      : RBAC.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
-    operation: guardKind
-      ? GC_OP.CONTROLLER_CONFIG_BATCH
-      : RBAC_OP.ROLE_CONFIG_BATCH,
-    params: guardKind
-      ? guardConfigBatchExecutionParams(client, definition, actions)
-      : roleConfigBatchExecutionParams(client, definition, actions),
-    gas,
-  });
-  const options = {
-    from: relay.account.address,
-    gas: gas + BATCH_OVERHEAD_GAS,
-  };
-  const tx = guardKind
-    ? await guard.guardConfigBatchRequestAndApprove(meta, options)
-    : await roles.roleConfigBatchRequestAndApprove(meta, options);
-  const receipt = await mined(client, tx.hash);
-  return { receipt, outcome: innerOutcome(receipt, ctx.account) };
-}
-
-function grant(ctx, role, selector, actions, handlers) {
-  return {
-    actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
-    data: encodeAddFunctionToRole(
-      ctx.client,
-      ctx.addresses.RuntimeRBACDefinitions,
-      role,
-      {
-        functionSelector: selector,
-        grantedActionsBitmap: bitmap(...actions),
-        handlerForSelectors: handlers,
-      }
-    ),
-  };
-}
+const innerOutcome = (receipt, account) =>
+  recordedOutcome(receipt, account, errorAbi);
+const onChainRevert = (client, wallet, call) =>
+  revertedWith(client, wallet, call, errorAbi);
 
 async function setup(port) {
   const { chain, transport } = fundedFixture(port);
@@ -316,6 +159,7 @@ async function setup(port) {
   const ctx = {
     client,
     chain,
+    errorAbi,
     addresses,
     account,
     probe,
