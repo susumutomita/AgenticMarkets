@@ -124,9 +124,14 @@ demo_test:
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test
+.PHONY: demo_governed governed_test investigate_b
 demo_governed:
 	node demo/server.mjs --governed
 
 governed_test:
 	node demo/bloxchain/run-local.mjs
+
+# Plan.md の調査 B1-B4。contracts/ で forge build を済ませ、ローカルの Anvil
+# (127.0.0.1:8545、chain id 31337) を起動してから実行する。
+investigate_b:
+	node demo/bloxchain/investigate-b.mjs
