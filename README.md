@@ -1,12 +1,12 @@
 # ProofDesk
 
-TenkaCloudのクラウド演習を実行し、正しい手順でクリアできることを確かめてから、問題の作者に報酬を支払うデモです。作り手の「できました」ではなく、購入側が設定した合格基準で判定します。
+ProofDesk checks that a TenkaCloud exercise is playable before paying its author. The buyer sets the grading rules, and the author cannot approve their own delivery.
 
-1. **演習を検収する:** [TenkaCloud Simulatorを使う手順](./demo/tenkacloud/README.md)。AWSの実アカウントは不要です。
-2. **検収結果を決済につなぐ:** [Bloxchainとローカルチェーンを使う手順](./demo/tenkacloud/README.md#governed-test-credit-settlement)。合格した成果物と同じハッシュを記録し、換金できないテストクレジットで支払います。
-3. **仕組みを読む:** [提出用の概要・検証結果](./docs/submission-draft.md)と[Bloxchainへのフィードバック](./FEEDBACK.md)。
+- [Verify an exercise with TenkaCloud Simulator](./demo/tenkacloud/README.md). A real AWS account is not required.
+- [Settle a verified delivery through Bloxchain](./demo/tenkacloud/README.md#governed-test-credit-settlement). The local test chain records the same delivery hash the verifier checked and pays non-redeemable test credits.
+- [Read the architecture and submission notes](./docs/submission-draft.md) or [our feedback for Bloxchain](./FEEDBACK.md).
 
-Node.js 24で `make demo` を実行し、[ローカルのデモ画面](http://127.0.0.1:3180)を開くと、旧週報サンプルで支払い・返金・予算超過を体験できます。この画面はTenkaCloud実検収や公開チェーンの証跡ではありません。
+For a quick browser tour, use Node.js 24 to run `make demo` and open [the local demo](http://127.0.0.1:3180). It uses the earlier weekly report sample to show payment, refund, and budget rejection. It is not the TenkaCloud verifier or evidence of public-chain transactions.
 
 以下は、本リポジトリの開発基盤です。
 
