@@ -3,18 +3,9 @@
 // Needs `forge build` in contracts/ and `anvil --host 127.0.0.1 --chain-id 31337 --hardfork osaka`.
 import assert from 'node:assert/strict';
 import {
-  BasicFactory,
   encodeAddTargetToWhitelist,
   GuardConfigActionType,
 } from '@bloxchain/sdk';
-import {
-  createPublicClient,
-  createWalletClient,
-  parseEther,
-  parseEventLogs,
-  parseUnits,
-} from 'viem';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { configBatchMeta, onChainRevert } from './account-kit.mjs';
 import {
   agentPay,
@@ -31,93 +22,14 @@ import {
   signHoldDecision,
   tokenCode,
 } from './budget.mjs';
+import { deploy } from './governed.mjs';
 import {
-  artifact,
-  deploy,
-  fundedFixture,
-  mined,
-  upstreamFixture,
-} from './governed.mjs';
-
-const ONE_DAY = 86_400n;
-const usd = (value) => parseUnits(value, 6);
-const SUPPLY = usd('1000');
-const CAP = usd('100');
-const PERIOD_CAP = usd('150');
-
-async function localChain(port) {
-  const { chain, transport } = fundedFixture(port);
-  const client = createPublicClient({ chain, transport: transport() });
-  // Refuse anything but a local Anvil before any anvil_* or evm_* call.
-  assert.match(
-    await client.request({ method: 'web3_clientVersion' }),
-    /anvil/i
-  );
-  assert.equal(await client.getChainId(), 31337);
-  const keys = Object.fromEntries(
-    [
-      'owner',
-      'relay',
-      'agent',
-      'approver',
-      'recovery',
-      'merchant',
-      'stranger',
-    ].map((name) => [name, privateKeyToAccount(generatePrivateKey())])
-  );
-  const fund = (address, ether) =>
-    client.request({
-      method: 'anvil_setBalance',
-      params: [address, `0x${parseEther(ether).toString(16)}`],
-    });
-  await fund(keys.owner.address, '2');
-  await fund(keys.relay.address, '2');
-  const wallet = (key) =>
-    createWalletClient({ chain, account: key, transport: transport() });
-  return { chain, client, keys, fund, wallet };
-}
-
-async function deployBudgetAccount({ chain, client, keys, wallet }) {
-  const ownerWallet = wallet(keys.owner);
-  const addresses = await upstreamFixture(client, ownerWallet);
-  const factory = new BasicFactory(
-    client,
-    ownerWallet,
-    addresses.factory,
-    chain
-  );
-  const clone = await factory.cloneBlox(
-    {
-      initialOwner: keys.owner.address,
-      broadcaster: keys.relay.address,
-      recovery: keys.recovery.address,
-      timeLockPeriodSec: ONE_DAY,
-    },
-    { from: keys.owner.address }
-  );
-  const [event] = parseEventLogs({
-    abi: artifact('BasicFactory').abi,
-    eventName: 'BloxCloned',
-    logs: (await mined(client, clone.hash)).logs,
-  });
-  const account = event?.args.clone;
-  assert.ok(account, 'Factory mint did not emit a clone');
-  const token = await deploy(
-    client,
-    ownerWallet,
-    tokenCode.abi,
-    tokenCode.bytecode.object,
-    [account, SUPPLY]
-  );
-  const budget = await deploy(
-    client,
-    ownerWallet,
-    budgetCode.abi,
-    budgetCode.bytecode.object,
-    [account, token, CAP, PERIOD_CAP, ONE_DAY, [keys.merchant.address]]
-  );
-  return { addresses, account, token, budget };
-}
+  deployBudgetAccount,
+  localChain,
+  ONE_DAY,
+  SUPPLY,
+  usd,
+} from './local-budget.mjs';
 
 export async function runBudgetLocal({ port = 8545 } = {}) {
   const local = await localChain(port);

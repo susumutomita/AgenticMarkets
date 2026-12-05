@@ -10,6 +10,7 @@ import {
   encodeAddWallet,
   encodeCreateRole,
   encodeRegisterFunction,
+  explainError,
   GUARD_CONTROLLER_FUNCTION_SELECTORS as GC,
   GuardConfigActionType,
   GuardController,
@@ -84,13 +85,15 @@ export function orderIdFrom(label) {
 }
 
 /**
- * The context the payment steps use. `relay` is a wallet client for the account's broadcaster;
+ * The context the payment steps use. `relay` is a wallet client for the account's broadcaster,
+ * absent in a process that only signs decisions;
  * `signers` holds only the keys this process may sign with (owner, agent, approver).
  */
 export function budgetContext({
   client,
   chain,
   relay,
+  readAs = relay?.account.address,
   addresses,
   account,
   budget,
@@ -108,14 +111,9 @@ export function budgetContext({
     errorAbi,
     guard: new GuardController(client, relay, account, chain),
     roles: new RuntimeRBAC(client, relay, account, chain),
-    // The account answers getTransaction only to a role holder; the relay is one.
-    reader: new GuardController(
-      client,
-      undefined,
-      account,
-      chain,
-      relay.account.address
-    ),
+    // The account answers getTransaction only to a role holder: the relay by default, or the
+    // approver for a process that holds no relay key (the Bot).
+    reader: new GuardController(client, undefined, account, chain, readAs),
   };
   for (const [name, key] of Object.entries(signers)) {
     ctx[name] = metaSigner(ctx, key);
@@ -329,14 +327,35 @@ export async function configureBudgetAccount(ctx, { agent, approver }) {
   return { batches, allowance };
 }
 
-async function relaySigned(ctx, meta) {
-  const tx = await ctx.guard.requestAndApproveExecution(meta, {
-    from: ctx.relay.account.address,
+/**
+ * Sends a signed meta-tx from the relay key. A call the account would revert is not sent: it
+ * comes back as REVERTED with the account's error name, and the relay spends no gas on it.
+ */
+async function relay(ctx, functionName, meta) {
+  const request = {
+    address: ctx.account,
+    abi: [...ctx.guard.abi, ...ctx.errorAbi],
+    functionName,
+    args: [meta],
     gas: SEND_GAS,
-  });
-  const receipt = await mined(ctx.client, tx.hash);
-  return { tx: tx.hash, ...innerOutcome(receipt, ctx.account, ctx.errorAbi) };
+  };
+  try {
+    await ctx.client.simulateContract({
+      ...request,
+      account: ctx.relay.account,
+    });
+  } catch (error) {
+    const explained = explainError(error, { abi: ctx.errorAbi });
+    if (explained?.kind !== 'revert') throw error;
+    return { status: 'REVERTED', error: explained.errorName };
+  }
+  const hash = await ctx.relay.writeContract(request);
+  const receipt = await mined(ctx.client, hash);
+  return { tx: hash, ...innerOutcome(receipt, ctx.account, ctx.errorAbi) };
 }
+
+const relaySigned = (ctx, meta) =>
+  relay(ctx, 'requestAndApproveExecution', meta);
 
 /** The agent's one-step signature for a payment function; nothing is sent. */
 export function agentPaymentMeta(ctx, payment, selector = selectors.pay) {
@@ -409,16 +428,43 @@ export function signHoldDecision(ctx, signerName, txId, decision) {
 }
 
 /** The relay sends a signed decision. The signature, not this process, carries the authority. */
-export async function relayHoldDecision(ctx, decision, meta) {
-  const hash = await ctx.relay.writeContract({
-    address: ctx.account,
-    abi: ctx.guard.abi,
-    functionName: decisions[decision].send,
-    args: [meta],
-    gas: SEND_GAS,
+export function relayHoldDecision(ctx, decision, meta) {
+  return relay(ctx, decisions[decision].send, meta);
+}
+
+/** Every settled payment, read from Budget's Paid events since `fromBlock`. */
+export async function readReceipts(ctx, fromBlock = 0n) {
+  const logs = await ctx.client.getContractEvents({
+    address: ctx.budget,
+    abi: budgetCode.abi,
+    eventName: 'Paid',
+    fromBlock,
+    toBlock: 'latest',
   });
-  const receipt = await mined(ctx.client, hash);
-  return { tx: hash, ...innerOutcome(receipt, ctx.account, ctx.errorAbi) };
+  return logs.map(({ args, transactionHash, blockNumber }) => ({
+    merchant: args.merchant,
+    amount: args.amount,
+    orderId: args.orderId,
+    large: args.large,
+    tx: transactionHash,
+    block: blockNumber,
+  }));
+}
+
+/** The on-chain steps the wallet service needs, bound to one account. */
+export function walletChain(ctx, { fromBlock = 0n } = {}) {
+  const onChain = (payment) => ({
+    ...payment,
+    orderId: orderIdFrom(payment.orderId),
+  });
+  return {
+    readBudget: () => readBudget(ctx),
+    pay: (payment) => agentPay(ctx, onChain(payment)),
+    hold: (payment) => requestHold(ctx, onChain(payment)),
+    readHold: (txId) => readHold(ctx, txId),
+    decide: (decision, meta) => relayHoldDecision(ctx, decision, meta),
+    receipts: () => readReceipts(ctx, fromBlock),
+  };
 }
 
 /** What the agent can see: the account's balance and what it may still pay alone. */

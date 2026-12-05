@@ -119,12 +119,12 @@ demo:
 	node demo/server.mjs
 
 demo_test:
-	node --test demo/market.test.mjs demo/browser-market.test.mjs
+	node --test demo/market.test.mjs demo/browser-market.test.mjs demo/bloxchain/wallet-service.test.mjs
 
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test investigate_b budget_local
+.PHONY: demo_governed governed_test investigate_b budget_local wallet_local
 demo_governed:
 	node demo/server.mjs --governed
 
@@ -140,3 +140,7 @@ investigate_b:
 # 前提は investigate_b と同じ (forge build とローカルの Anvil)。
 budget_local:
 	node demo/bloxchain/run-budget-local.mjs
+
+# ウォレットサービス (HTTP API) を、ローカルの Anvil に対して HTTP で通す。前提は budget_local と同じ。
+wallet_local:
+	node demo/bloxchain/run-wallet-local.mjs
