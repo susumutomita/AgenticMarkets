@@ -1,65 +1,80 @@
-# AgenticMarkets: a budget account for an AI agent
+# Agent Budget Account: the ETHGlobal submission
 
-**Short description.** A budget account for AI agents: small payments settle at once, large ones wait on chain for a person.
+The text below is what goes into the ETHGlobal Agentic Markets submission form, field by field. The deadline is 2026-12-06 12:00 EST (2026-12-07 02:00 JST). The submission is for partner prizes only: ParticleCS, Best Governed Agentic App with Bloxchain Protocol.
 
-## The problem
+## Project details
 
-An agent that runs errands needs to pay for things: an API call, a dataset, a small purchase. Giving it a funded wallet puts everything behind one key. Checks in the agent's own code or in a hosted service can be bypassed or misconfigured. Asking a person to approve every payment defeats the point of an agent.
+**Project name.** Agent Budget Account
 
-## What we built
+**Category.** Artificial Intelligence
 
-A budget account on a Bloxchain governed Account, minted from the official `BasicFactory`, with three outcomes enforced on chain:
+**Demo link.** https://github.com/susumutomita/AgenticMarkets#evidence
 
-1. **Allowed.** A payment to a listed merchant within 100 DUSD per payment and 150 DUSD per day settles on the agent's signature alone.
-2. **Held.** A larger payment cannot settle on the agent's signature. It waits as a held request until an approver signs approve or cancel. The approver's role can do nothing else: it cannot change a rule or whitelist another contract.
-3. **Rejected.** A payment to a merchant that is not listed fails on chain, whatever the amount, and the owner is not asked to approve it.
+**Short description (100 characters at most).**
 
-The agent never holds a key. It calls a wallet service with an API token; the service holds the agent's signing key and the relay key, reads the caps, and sends either a `pay` signed by the agent or a held `payLarge` request. A `Budget` contract, whitelisted as the only target of both functions, checks the merchant list, the caps and repeated order ids.
+An AI agent pays from an on-chain budget: small payments settle, big ones wait for a human.
 
-## How it uses Bloxchain
+**Description.**
 
-- One governed Account from the official `BasicFactory`, with `@bloxchain/sdk` 2.0.2 and `@bloxchain/contracts` 2.0.0.
-- Four actors with split authority: owner, relay (broadcaster), a custom `AGENT_ROLE` and a custom `APPROVER_ROLE`.
-- `REGISTER_FUNCTION` and target whitelists: `pay` and `payLarge` may call `Budget` only. `payLarge` is registered without the one-step actions, so it can only enter as a held request.
-- Review-before-settle: the held request is approved or cancelled by a signed meta-transaction, which takes effect before the one-day time lock ends.
+AI agents that run errands need to pay for things: an API call, a dataset, a small purchase. Handing an agent a funded wallet puts everything behind one key, checks in the agent's own code can be bypassed, and asking a person to approve every payment defeats the point of an agent.
+
+Agent Budget Account gives the agent a budget instead of a wallet. The budget is a Bloxchain governed Account, minted from the official BasicFactory on Base Sepolia, and three outcomes are enforced on chain:
+
+1. Allowed. A payment to a listed merchant within 100 DUSD per payment and 150 DUSD per day settles on the agent's signature alone.
+2. Held. A larger payment cannot settle on the agent's signature. It is filed as a held request and waits until an approver signs approve or cancel. The approver's role can do nothing else: it cannot change a rule or whitelist another contract.
+3. Rejected. A payment to an unlisted merchant fails on chain, whatever the amount, and no human is asked to approve it.
+
+The agent holds only an API token for a wallet service. The service holds the agent's signing key and the relay key, reads the caps, and either sends the payment or files the hold. The chain does not rely on the service: a 500 DUSD payment signed by the agent and sent straight to the account in one step reverts with NoPermission, because no role can skip the hold.
+
+**How it's made.**
+
+Contracts. A small Solidity `Budget` contract holds the merchant list, the cap per payment, the cap per day, and refuses an order id that was already settled. `DemoToken` (DUSD) is the test stablecoin. Foundry tests cover every line and branch of both.
+
+Bloxchain. We use `@bloxchain/contracts` 2.0.0 and `@bloxchain/sdk` 2.0.2 with the official Base Sepolia deployment. The account is a BasicAccount minted from the official BasicFactory. We register `pay` and `payLarge` with REGISTER_FUNCTION and whitelist `Budget` as their only target. Two custom roles split the authority: AGENT_ROLE may sign `pay` only, and APPROVER_ROLE may sign approve or cancel on a held `payLarge` only. `payLarge` is registered without the one-step actions, so it can only enter as a held request. The finding that made review-before-settle practical: a signed approval settles a held request at once, before the one-day minimum time lock ends.
+
+Wallet service. A small Node HTTP API on viem. It simulates every call from the relay before sending, so refusals by the account never cost gas. It also decodes the account's TransactionEvent and TxExecutionResult logs: a payment refused by `Budget` is a successful outer transaction with a FAILED inner record, and the service reports it as refused.
+
+Scripts. The Base Sepolia scripts check the chain id, the official contract code, the balances and that every role has its own key before sending. They record every transaction hash, and the README's evidence table is generated from that record. Everything ran end to end on an Anvil fork of Base Sepolia with the official contracts before anything was sent publicly.
+
+Built with Claude Code; the README lists what AI wrote and what the participant did.
+
+**GitHub repository.** https://github.com/susumutomita/AgenticMarkets
+
+## Partner prize: ParticleCS
+
+**How we use Bloxchain.** One governed Account from the official BasicFactory on Base Sepolia, with four actors under on-chain guardrails: owner, relay (broadcaster), a custom AGENT_ROLE and a custom APPROVER_ROLE. REGISTER_FUNCTION and target whitelists restrict `pay` and `payLarge` to the `Budget` contract. Routine payments run under pre-approved rules on the agent's signature; payments above the caps wait as held requests until the approver signs approve or cancel, which settles before the time lock ends. The README links every setup and payment transaction, including one the account rejects on chain.
+
+**Feedback.** See [FEEDBACK.md](https://github.com/susumutomita/AgenticMarkets/blob/main/FEEDBACK.md). In short: signed approval before the time lock is powerful but undocumented; outer success with inner failure is easy to misread on an explorer; amount limits need their own contract; the guard batch gas envelope covers small batches only.
+
+**Builder Feedback Form.** Submitted with the repository URL and the link to `FEEDBACK.md` (to be confirmed before submitting).
 
 ## Evidence
 
-- Base Sepolia transactions: **to be added** after the owner's run. `make budget_testnet_links` generates the table from the run record.
-- Before that run: forge tests (every line and branch of `Budget` and `DemoToken`), the three outcomes on local Anvil, and the full Base Sepolia scripts against an Anvil fork of Base Sepolia with the official contracts. Nothing has been sent to a public network yet.
+- Base Sepolia transactions: in the README's Evidence section, generated by `make budget_testnet_links` from `demo/bloxchain/deployments/base-sepolia.json`.
 - A payment refused by `Budget` mines as a successful outer transaction with a FAILED inner record (`TransactionEvent` and `TxExecutionResult` in the account's logs). The README explains how to read it.
-- One request that the account itself refuses is sent on purpose, so that a failed transaction exists: the agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold, and the relay sends it straight to the account, bypassing the wallet service. On the Base Sepolia fork it was mined as reverted with `NoPermission`, which names the relay as the caller because `payLarge` has no one-step action, and the merchant received nothing. Whether public Base Sepolia mines it is checked by the owner's run.
+- One request that the account itself refuses is sent on purpose, so that a failed transaction exists: the agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold, and the relay sends it straight to the account, bypassing the wallet service. It reverts with `NoPermission`, which names the relay as the caller because `payLarge` has no one-step action.
+- Before the public run: forge tests, the three outcomes on local Anvil, and the full Base Sepolia scripts against an Anvil fork of Base Sepolia with the official contracts.
 
-## Not done yet
-
-Update this list before submitting.
+## Not done
 
 - The approval Bot. Held payments are announced in the wallet service's log, and the run script signs decisions with the approver key.
 - The demo shop.
-- An OpenBot agent calling the wallet service.
+- An OpenBot agent calling the wallet service. The run script plays the agent through the same HTTP API.
 
-## What is new, what is reused
+## What is new, what is reused, and AI use
 
-The repository started from the participant's TypeScript template, whose tooling is described in `docs/development.md`. Bloxchain's contracts and SDK and viem are used as published. The `Budget` contract, the account configuration, the wallet service and the Base Sepolia scripts were written from 2026-12-05 for this submission. An earlier verified-work market in `demo/` predates this direction and is not part of the submission. Confirm the event's rule on existing code before claiming prize eligibility.
+See the README sections of the same names. In short: the first commit is the public template `susumutomita/typescript-template`; everything for this submission was written on 2026-12-05 and 12-06; Claude Code wrote most of the code and documents under the participant's direction and review.
 
-## AI use
+## Demo video
 
-ChatGPT assisted with the earlier verified-work market, its tests and its submission copy. Claude (Claude Code) investigated the agent options (Muse, then OpenBot) and wrote the `Budget` contract, the wallet service, the scripts, the tests and the documents of this phase. The participant chose the direction, the agent and the prize, reviewed the work, and runs the public transactions with their own keys. Add any further human or AI contribution before submitting.
-
-## Demo video outline (2 to 4 minutes)
-
-1. The problem and the four actors (30 s).
-2. The account on Base Sepolia, minted from the official `BasicFactory` (20 s).
-3. Allowed: a payment within the caps settles at once; open the transaction (30 s).
-4. Held: a 500 DUSD payment is held; the approver approves it and it settles before the time lock; a second one is cancelled; the agent's own approval is refused. Then open the failed transaction: a 500 DUSD `payLarge` in one step, signed by the agent and sent by the relay, refused with `NoPermission` (70 s).
-5. Rejected: a payment to an unlisted merchant. Show the explorer transaction next to the run output, which decodes the account's record as `FAILED (UnknownMerchant)`; the explorer alone shows a successful outer transaction (40 s).
-6. What the chain enforces and what is still off chain (20 s).
+The script is in `docs/demo-video-script.md`. Requirements: 2 to 4 minutes, at least 720p, the participant's real voice, no music, no speed-up, not recorded on a phone.
 
 ## Submission checklist
 
-- [ ] Confirm the deadline, the track rules and the treatment of existing code on the event site.
+- [x] Confirm the deadline, the track rules and the treatment of existing code on the event site.
+- [x] Fast-forward `main` to the submission branch, keeping the commit history.
+- [x] Create the project on the dashboard.
 - [ ] Run the Base Sepolia setup, the payments and the refused request, and add the generated table to the README.
-- [ ] Merge the open pull requests so that the default branch holds this work: [repository](https://github.com/susumutomita/AgenticMarkets).
-- [ ] Record a 2–4 minute video, at least 720p, with a teammate's real voice.
-- [ ] Submit the [Bloxchain Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7) with the repository URL and the link to `FEEDBACK.md`, and note its completion in the write-up.
-- [ ] Update "Not done yet" and this draft, then submit on the event dashboard.
+- [ ] Record the video and upload it on the dashboard.
+- [ ] Submit the [Bloxchain Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7) with the repository URL and the link to `FEEDBACK.md`.
+- [ ] Fill in the dashboard form from this file, select the ParticleCS prize, and submit.

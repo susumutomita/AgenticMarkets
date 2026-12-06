@@ -195,6 +195,34 @@ Agent wallets with spending rules already exist. Coinbase's CDP Policies check v
 
 The repository began as a market that pays only for verified work. That earlier demo is described in [demo/README.md](./demo/README.md) and is not part of this submission.
 
+## What is new, what is reused
+
+Every commit was made during the hackathon, after hacking began on 2026-12-04 (JST).
+
+- **Reused.** The first commit (`6861430`, 83 files) is the public starter template [susumutomita/typescript-template](https://github.com/susumutomita/typescript-template): Bun, Biome, ESLint, textlint and the harness scripts described in `docs/development.md`. Bloxchain's contracts and SDK, viem and Foundry are used as published.
+- **Built on 2026-12-04, not part of this submission.** The verified-work market in `demo/`, `contracts/src/VerifiedEscrow.sol` and `DemoReward.sol`, and the first Bloxchain probe: `demo/bloxchain/governed.mjs`, `run-local.mjs` and `preflight-sepolia.mjs`. `governed.mjs` is still used for deployment helpers.
+- **Built on 2026-12-05 and 12-06, the submission.**
+  - `contracts/src/Budget.sol` and `DemoToken.sol`, with their tests. `PaymentProbe.sol` was an investigation contract.
+  - Every other file in `demo/bloxchain/`: the account setup, the wallet service, the local, fork and Base Sepolia scripts, and their tests.
+  - This README, `FEEDBACK.md`, `docs/design/2026-12-05-budget-account.md` and `Plan.md`.
+
+## AI use
+
+- **Claude (Claude Code) wrote most of the code and documents of the submission**, working from the participant's direction and review:
+  - `Budget.sol`, `DemoToken.sol` and their tests.
+  - Everything in `demo/bloxchain/`.
+  - This README, `FEEDBACK.md`, the design record and the investigation log in `Plan.md`.
+  - It also operated the participant's computer to try the Muse and OpenBot agents (recorded in `Plan.md`).
+- **ChatGPT** assisted with the 2026-12-04 verified-work market and its first submission copy.
+- **The participant** did the following:
+  - Chose the problem, the prize and the agent.
+  - Decided each design question that `Plan.md` lists as theirs.
+  - Reviewed the pull requests.
+  - Approved every action that touched a public network or a public page.
+  - Funded the Base Sepolia wallets.
+  - Recorded the demo video.
+- **Planning artifacts.** `Plan.md` and `docs/design/` are the specs and logs that directed the work. No spec-driven tool was used.
+
 ## License
 
 MIT
