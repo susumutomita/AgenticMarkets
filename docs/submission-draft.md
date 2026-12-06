@@ -1,6 +1,6 @@
 # Agent Budget Account: the ETHGlobal submission
 
-The text below is what goes into the ETHGlobal Agentic Markets submission form, field by field. The deadline is 2026-12-06 12:00 EST (2026-12-07 02:00 JST). The submission is for partner prizes only: ParticleCS, Best Governed Agentic App with Bloxchain Protocol.
+The text below is what goes into the ETHGlobal Agentic Markets submission form, field by field. The deadline is 2026-12-06 12:00 EST (2026-12-07 02:00 JST). The submission is for the Top 10 finalist prizes and the ParticleCS partner prize (Best Governed Agentic App with Bloxchain Protocol). Finalist judging needs a live deployment: the read-only dashboard on GitHub Pages.
 
 ## Project details
 
@@ -8,7 +8,7 @@ The text below is what goes into the ETHGlobal Agentic Markets submission form, 
 
 **Category.** Artificial Intelligence
 
-**Demo link.** https://github.com/susumutomita/AgenticMarkets#evidence
+**Demo link.** https://susumutomita.github.io/AgenticMarkets/ (the live dashboard; the transaction table is in the README's Evidence section)
 
 **Short description (100 characters at most).**
 

@@ -8,6 +8,8 @@ AgenticMarkets gives an AI agent a budget account instead of a wallet. The agent
 
 The account is a [Bloxchain](https://docs.bloxchain.app/developers) governed Account, minted from the official `BasicFactory`. A small `Budget` contract holds the merchant list and the caps. The project targets the ParticleCS prize, Best Governed Agentic App with Bloxchain Protocol.
 
+**Live dashboard: https://susumutomita.github.io/AgenticMarkets/** reads the account on Base Sepolia in your browser. It shows the balance and caps, checks what the chain would do with a payment you enter, and lists every transaction with its status read from the chain. It holds no key and sends nothing.
+
 ## Status
 
 | Piece | State |
@@ -16,6 +18,7 @@ The account is a [Bloxchain](https://docs.bloxchain.app/developers) governed Acc
 | Wallet service, the HTTP API the agent calls | Done. Unit tests and local Anvil runs. |
 | Base Sepolia setup and payment scripts | Done. Run end to end against an Anvil fork of Base Sepolia, using the official Bloxchain contracts. |
 | Public Base Sepolia run and explorer links | **Not run yet.** The owner sends it with their own keys. |
+| Live dashboard (read-only) | Done. Published on GitHub Pages from `demo/bloxchain/dashboard/`; checked against an Anvil copy of Base Sepolia. |
 | Approval Bot | Not built. Held payments are announced in the wallet service's log. |
 | Demo shop | Not built. |
 | OpenBot agent calling the wallet service | Not connected yet. |
@@ -188,6 +191,7 @@ Agent wallets with spending rules already exist. Coinbase's CDP Policies check v
 | `demo/bloxchain/budget.mjs` | Account setup and the payment steps |
 | `demo/bloxchain/wallet-service.mjs`, `wallet-server.mjs` | The wallet service |
 | `demo/bloxchain/testnet-*.mjs`, `budget-testnet.mjs` | The Base Sepolia scripts |
+| `demo/bloxchain/dashboard/` | The live dashboard; `make dashboard_build` bundles it for the `gh-pages` branch |
 | `docs/design/2026-12-05-budget-account.md` | Design record, in Japanese |
 | `Plan.md` | Plan and investigation log, in Japanese |
 | `FEEDBACK.md` | Feedback for the Bloxchain team |

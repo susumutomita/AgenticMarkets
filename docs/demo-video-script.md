@@ -1,6 +1,6 @@
 # Demo video script
 
-Target length: about 3 minutes 20 seconds. The limits are 2 to 4 minutes, at least 720p, the participant's own voice, no music, no speed-up, and no phone recording. Cut waiting time in editing instead of speeding up.
+Target length: about 3 minutes 35 seconds. The limits are 2 to 4 minutes, at least 720p, the participant's own voice, no music, no speed-up, and no phone recording. Cut waiting time in editing instead of speeding up.
 
 What to have open before recording:
 
@@ -9,6 +9,7 @@ What to have open before recording:
 - The run output: `docs/evidence/base-sepolia-run.txt`.
 - Base Sepolia explorer tabs opened from the Evidence table: the account, the mint, the 10 DUSD payment, the 500 DUSD hold and its approval, the unlisted-merchant payment, and the refused one-step `payLarge`.
 - `contracts/src/Budget.sol` on GitHub.
+- The live dashboard: https://susumutomita.github.io/AgenticMarkets/
 
 ## 1. The problem (0:00 to 0:25)
 
@@ -46,11 +47,11 @@ Show: the "Sent to be refused" row in the Evidence table, then that transaction 
 
 > What if someone bypasses the service? Here the agent signs a 500 DUSD payment to settle in one step, and the relay sends it straight to the account. The account reverts it: NoPermission. No role is allowed to skip the hold, so the transaction failed on chain. Payments to merchants that are not on the list fail too, whatever the amount. Budget refuses them inside the account, and the account records the payment as failed with UnknownMerchant.
 
-## 7. What the chain enforces (3:05 to 3:20)
+## 7. The live dashboard and what the chain enforces (3:05 to 3:35)
 
-Show: the "What the chain enforces" section of the README.
+Show: the live dashboard. Enter 500 in the checker and press Check (HELD FOR A HUMAN), then choose "An unlisted address" (REJECTED ON CHAIN). Scroll to the transaction list.
 
-> The agent can pay on its own, but only inside rules the chain enforces, and a human decides anything bigger. Everything here is on Base Sepolia, and the README links every transaction. Thanks for watching.
+> This dashboard reads the account on Base Sepolia live. Ask it about a 500 DUSD payment: it would be held for a human. To an unlisted merchant: rejected on chain. And every transaction above is checked against the chain when the page loads. The agent can pay on its own, but only inside rules the chain enforces, and a human decides anything bigger. Everything here is on Base Sepolia, and the README links every transaction. Thanks for watching.
 
 ## Recording on macOS
 

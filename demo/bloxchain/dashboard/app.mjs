@@ -18,11 +18,15 @@ import {
 } from 'viem';
 import { REFUSALS, RUN_STEPS, SETUP_STEPS } from '../testnet-links.mjs';
 
+// The record and RPC can be overridden only when the page itself is served from this machine,
+// so a crafted link cannot point the published page at another record.
 const params = new URLSearchParams(location.search);
+const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const RECORD_URL =
-  params.get('record') ??
+  (local && params.get('record')) ||
   'https://raw.githubusercontent.com/susumutomita/AgenticMarkets/main/demo/bloxchain/deployments/base-sepolia.json';
-const RPC_URL = params.get('rpc') ?? 'https://sepolia.base.org';
+const RPC_URL = (local && params.get('rpc')) || 'https://sepolia.base.org';
+const HASH = /^0x[0-9a-fA-F]{64}$/;
 const DECIMALS = 6;
 // An address that is on no merchant list, for the "unlisted" check.
 const UNLISTED = '0x000000000000000000000000000000000000dEaD';
@@ -248,6 +252,39 @@ async function renderTimeline() {
   $('timeline').innerHTML = rows.join('');
 }
 
+/** The record, after checking every value the page puts into a link or a call. */
+function checked(value) {
+  if (value.complete !== true) {
+    throw new Error('The account setup has not finished yet');
+  }
+  const explorer = new URL(value.explorer);
+  if (explorer.protocol !== 'https:' || explorer.pathname !== '/') {
+    throw new Error(
+      'The record names an explorer that is not a plain https site'
+    );
+  }
+  const addresses = [
+    value.account,
+    value.budget,
+    value.token,
+    value.merchant,
+    value.official?.factory,
+    ...Object.values(value.roles ?? {}),
+  ];
+  if (!addresses.every((address) => isAddress(address ?? ''))) {
+    throw new Error('The record holds a value that is not an address');
+  }
+  const hashes = [
+    ...value.setup.map(({ tx }) => tx),
+    ...value.runs.flatMap(({ sent }) => Object.values(sent ?? {})),
+    ...(value.refusals ?? []).map(({ tx }) => tx).filter(Boolean),
+  ];
+  if (!hashes.every((hash) => HASH.test(hash))) {
+    throw new Error('The record holds a value that is not a transaction hash');
+  }
+  return { ...value, explorer: explorer.origin };
+}
+
 async function main() {
   $('merchantChoice').addEventListener('change', () => {
     $('customWrap').hidden = $('merchantChoice').value !== 'custom';
@@ -257,9 +294,7 @@ async function main() {
     const response = await fetch(RECORD_URL, { cache: 'no-store' });
     if (!response.ok)
       throw new Error(`No deployment record yet (${response.status})`);
-    record = await response.json();
-    if (record.complete !== true)
-      throw new Error('The account setup has not finished yet');
+    record = checked(await response.json());
     client = createPublicClient({
       transport: http(RPC_URL, { retryCount: 3, timeout: 20_000 }),
     });
