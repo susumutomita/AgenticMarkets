@@ -51,7 +51,7 @@ ChatGPT assisted with the earlier verified-work market, its tests and its submis
 2. The account on Base Sepolia, minted from the official `BasicFactory` (20 s).
 3. Allowed: a payment within the caps settles at once; open the transaction (30 s).
 4. Held: a 500 DUSD payment is held; the approver approves it and it settles before the time lock; a second one is cancelled; the agent's own approval is refused (60 s).
-5. Rejected: a payment to an unlisted merchant; open its logs to show the FAILED record and `UnknownMerchant` (40 s).
+5. Rejected: a payment to an unlisted merchant. Show the explorer transaction next to the run output, which decodes the account's record as `FAILED (UnknownMerchant)`; the explorer alone shows a successful outer transaction (40 s).
 6. What the chain enforces and what is still off chain (20 s).
 
 ## Submission checklist
