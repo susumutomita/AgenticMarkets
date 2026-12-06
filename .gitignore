@@ -142,3 +142,6 @@ __pycache__/
 /contracts/out/
 /contracts/cache/
 /contracts/broadcast/
+
+# Built dashboard; published to the gh-pages branch
+demo/bloxchain/dashboard/dist/

@@ -124,7 +124,7 @@ demo_test:
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run budget_testnet_refuse budget_testnet_links
+.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run budget_testnet_refuse budget_testnet_links dashboard_build
 demo_governed:
 	node demo/server.mjs --governed
 
@@ -167,3 +167,8 @@ budget_testnet_refuse:
 # 公開テストネットの記録から、README に載せる証拠の表 (Markdown) を出す。ネットワークにも鍵にも触れない。
 budget_testnet_links:
 	node demo/bloxchain/budget-testnet.mjs links
+
+# 読み取り専用のライブのダッシュボードを demo/bloxchain/dashboard/dist に作る。GitHub Pages (gh-pages ブランチ) に置く。
+dashboard_build:
+	bun build demo/bloxchain/dashboard/app.mjs --outfile demo/bloxchain/dashboard/dist/dashboard.js --minify --target browser
+	cp demo/bloxchain/dashboard/index.html demo/bloxchain/dashboard/dist/index.html

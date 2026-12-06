@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Budget Account: live on Base Sepolia</title>
+<style>
+:root { --bg:#0f172a; --card:#111c34; --line:#1e3a8a; --text:#e2e8f0; --muted:#94a3b8; --accent:#93c5fd;
+  --ok:#22c55e; --hold:#f59e0b; --no:#ef4444; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system,"Helvetica Neue",Arial,sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:32px 20px 64px; }
+h1 { margin:0; font-size:34px; color:#fff; }
+h2 { margin:0 0 12px; font-size:21px; color:#fff; }
+.sub { color:var(--accent); margin:6px 0 4px; }
+.small { color:var(--muted); font-size:14px; }
+a { color:var(--accent); }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; margin:22px 0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+.stat b { display:block; font-size:26px; color:#fff; }
+.stat span { color:var(--muted); font-size:14px; }
+section { margin-top:26px; }
+table { width:100%; border-collapse:collapse; font-size:14.5px; }
+th { text-align:left; color:var(--accent); font-weight:600; padding:8px; border-bottom:1px solid var(--line); }
+td { padding:8px; border-bottom:1px solid #1e293b; vertical-align:top; }
+code, .mono { font-family:Menlo,Consolas,monospace; font-size:13px; }
+.pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12.5px; font-weight:700; white-space:nowrap; }
+.ok { background:#14532d; color:#bbf7d0; } .hold { background:#713f12; color:#fde68a; }
+.no { background:#7f1d1d; color:#fecaca; } .info { background:#1e3a8a; color:#bfdbfe; }
+form { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+label { display:flex; flex-direction:column; gap:4px; font-size:14px; color:var(--muted); }
+input, select { background:#020617; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-size:15px; min-width:160px; }
+button { background:#2563eb; color:#fff; border:0; border-radius:8px; padding:10px 18px; font-size:15px; cursor:pointer; }
+#verdict { margin-top:14px; font-size:17px; }
+#status { margin-top:6px; }
+.err { color:#fca5a5; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agent Budget Account</h1>
+  <div class="sub">An AI agent pays from a budget that the chain enforces. Live on Base Sepolia.</div>
+  <div class="small" id="status">Connecting to Base Sepolia…</div>
+
+  <div class="grid">
+    <div class="card stat"><b id="balance">…</b><span>DUSD in the account</span></div>
+    <div class="card stat"><b id="remaining">…</b><span>left this period (cap <span id="periodCap">…</span> per day)</span></div>
+    <div class="card stat"><b id="perPayment">…</b><span>cap per payment</span></div>
+    <div class="card stat"><b id="merchantGot">…</b><span>DUSD received by the listed merchant</span></div>
+  </div>
+
+  <section class="card">
+    <h2>What would the chain do with this payment?</h2>
+    <div class="small">Reads the account's rules on Base Sepolia now and applies the same routing as the wallet service. Nothing is sent.</div>
+    <form id="check" style="margin-top:14px">
+      <label>Amount (DUSD)<input id="amount" type="number" min="0" step="0.01" value="500"></label>
+      <label>Merchant<select id="merchantChoice">
+        <option value="listed">The listed merchant</option>
+        <option value="unlisted">An unlisted address</option>
+        <option value="custom">Another address…</option>
+      </select></label>
+      <label id="customWrap" hidden>Address<input id="customAddress" class="mono" placeholder="0x…" size="44"></label>
+      <button type="submit">Check</button>
+    </form>
+    <div id="verdict"></div>
+  </section>
+
+  <section class="card">
+    <h2>The account and who can do what</h2>
+    <div id="accounts" class="small">Loading…</div>
+    <table style="margin-top:12px">
+      <thead><tr><th>Actor</th><th>Address</th><th>Can</th><th>Cannot (refused on chain)</th></tr></thead>
+      <tbody id="roles"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Every transaction, checked live</h2>
+    <div class="small">Each row is read from Base Sepolia when this page loads: the transaction's status, and the account's own record of the inner call.</div>
+    <table style="margin-top:12px">
+      <thead><tr><th>Step</th><th>On chain</th><th>Account's record</th><th>Transaction</th></tr></thead>
+      <tbody id="timeline"><tr><td colspan="4">Loading…</td></tr></tbody>
+    </table>
+  </section>
+
+  <p class="small">Source: <a href="https://github.com/susumutomita/AgenticMarkets">github.com/susumutomita/AgenticMarkets</a>. Read-only: this page holds no key and sends no transaction.</p>
+</main>
+<script type="module" src="./dashboard.js"></script>
+</body>
+</html>

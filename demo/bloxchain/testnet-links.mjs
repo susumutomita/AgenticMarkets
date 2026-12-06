@@ -2,7 +2,7 @@
 // link is copied by hand. It reads the record only: no network and no keys. Only a finished setup,
 // its latest finished payment run and its latest finished refusal are shown.
 
-const SETUP_STEPS = {
+export const SETUP_STEPS = {
   mint: 'Mint the governed account from the official `BasicFactory`',
   token: 'Deploy `DemoToken` (the account holds the whole supply)',
   budget: 'Deploy `Budget` (listed merchant, caps, account only)',
@@ -16,7 +16,7 @@ const SETUP_STEPS = {
   allowance: 'Let `Budget` pull DUSD from the account',
 };
 
-const RUN_STEPS = {
+export const RUN_STEPS = {
   immediate:
     'Allowed: within both caps, settled on the agent’s signature alone',
   largeHeld:
@@ -33,7 +33,7 @@ const RUN_STEPS = {
     'Rejected on chain: 500 DUSD to an unlisted merchant, not held for approval',
 };
 
-const REFUSALS = {
+export const REFUSALS = {
   agentSkipsHold:
     'A 500 DUSD `payLarge` in one step, skipping the hold: signed by the agent, sent by the relay',
 };
