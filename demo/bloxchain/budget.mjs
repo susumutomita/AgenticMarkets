@@ -196,6 +196,7 @@ export async function deployBudget({
  * absent in a process that only signs decisions;
  * `signers` holds only the keys this process may sign with (owner, agent, approver).
  * `receiptTimeout` (ms) bounds each wait for a receipt; a public RPC may need more than 30 s.
+ * `logRange` is the most blocks one eth_getLogs call may cover; unset means no limit.
  */
 export function budgetContext({
   client,
@@ -208,6 +209,7 @@ export function budgetContext({
   token,
   signers = {},
   receiptTimeout,
+  logRange,
 }) {
   const ctx = {
     client,
@@ -218,6 +220,7 @@ export function budgetContext({
     budget,
     token,
     receiptTimeout,
+    logRange,
     errorAbi,
     guard: new GuardController(client, relay, account, chain),
     roles: new RuntimeRBAC(client, relay, account, chain),
@@ -237,8 +240,13 @@ const requireSigner = (ctx, name) =>
 /**
  * One-time setup, signed by the owner: register the payment functions and the token allowance,
  * create the agent and approver roles, and let the Budget pull from the account.
+ * `onTx(step, hash)` hears each transaction once it is mined, before the next one is sent.
  */
-export async function configureBudgetAccount(ctx, { agent, approver }) {
+export async function configureBudgetAccount(
+  ctx,
+  { agent, approver },
+  { onTx = () => undefined } = {}
+) {
   requireSigner(ctx, 'owner');
   const definition = ctx.addresses.GuardControllerDefinitions;
   const rbacDefinition = ctx.addresses.RuntimeRBACDefinitions;
@@ -411,6 +419,7 @@ export async function configureBudgetAccount(ctx, { agent, approver }) {
   const batches = [];
   for (const [kind, actions] of steps) {
     const { receipt, outcome } = await ownerBatch(ctx, kind, actions);
+    onTx(`configure-${batches.length + 1}`, receipt.transactionHash);
     assert.equal(
       outcome.status,
       'COMPLETED',
@@ -433,6 +442,7 @@ export async function configureBudgetAccount(ctx, { agent, approver }) {
       operation: allowanceOperation,
     })
   );
+  if (allowance.tx) onTx('allowance', allowance.tx);
   assert.equal(allowance.status, 'COMPLETED', `allowance: ${allowance.error}`);
   return { batches, allowance };
 }
@@ -542,15 +552,27 @@ export function relayHoldDecision(ctx, decision, meta) {
   return relay(ctx, decisions[decision].send, meta);
 }
 
-/** Every settled payment, read from Budget's Paid events since `fromBlock`. */
+/**
+ * Every settled payment, read from Budget's Paid events since `fromBlock`. A public RPC serves
+ * only so many blocks per eth_getLogs call (200 on Base Sepolia's), so with ctx.logRange set the
+ * range is read in pieces of that many blocks.
+ */
 export async function readReceipts(ctx, fromBlock = 0n) {
-  const logs = await ctx.client.getContractEvents({
-    address: ctx.budget,
-    abi: budgetCode.abi,
-    eventName: 'Paid',
-    fromBlock,
-    toBlock: 'latest',
-  });
+  const latest = await ctx.client.getBlockNumber();
+  const span = ctx.logRange ?? latest - fromBlock + 1n;
+  const logs = [];
+  for (let start = fromBlock; start <= latest; start += span) {
+    const end = start + span - 1n < latest ? start + span - 1n : latest;
+    logs.push(
+      ...(await ctx.client.getContractEvents({
+        address: ctx.budget,
+        abi: budgetCode.abi,
+        eventName: 'Paid',
+        fromBlock: start,
+        toBlock: end,
+      }))
+    );
+  }
   return logs.map(({ args, transactionHash, blockNumber }) => ({
     merchant: args.merchant,
     amount: args.amount,

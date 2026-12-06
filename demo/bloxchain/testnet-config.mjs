@@ -12,18 +12,16 @@ import {
   getOfficialBasicMint,
   resolveOfficialNetwork,
 } from '@bloxchain/sdk';
-import {
-  arbitrumSepolia,
-  baseSepolia,
-  optimismSepolia,
-  sepolia,
-} from 'viem/chains';
+import { baseSepolia } from 'viem/chains';
 
+/**
+ * Base Sepolia only, the one testnet checked end to end on a fork whose gas matches the real
+ * chain (2026-12-06). Sepolia's real mint takes about 77M gas against 16M on an Anvil fork, so
+ * the fixed gas limits here are unproven there; OP and Arbitrum Sepolia were not tried.
+ * `logRange` is the widest eth_getLogs range the default public RPC serves.
+ */
 export const TESTNETS = {
-  'base-sepolia': baseSepolia,
-  sepolia,
-  'optimism-sepolia': optimismSepolia,
-  'arbitrum-sepolia': arbitrumSepolia,
+  'base-sepolia': { chain: baseSepolia, logRange: 200n },
 };
 
 const ADDRESS = /^0x[\da-fA-F]{40}$/;
@@ -31,13 +29,14 @@ const PRIVATE_KEY = /^0x[\da-fA-F]{64}$/;
 
 /** The official Bloxchain deployment on one allowed testnet. */
 export function officialTestnet(name) {
-  const chain = Object.hasOwn(TESTNETS, name) ? TESTNETS[name] : undefined;
-  if (!chain) {
+  const allowed = Object.hasOwn(TESTNETS, name) ? TESTNETS[name] : undefined;
+  if (!allowed) {
     throw new Error(
       `BUDGET_NETWORK must be one of ${Object.keys(TESTNETS).join(', ')}`
     );
   }
   const network = resolveOfficialNetwork(official, name);
+  const { chain, logRange } = allowed;
   if (network.status !== 'official' || network.chainId !== chain.id) {
     throw new Error(`${name} is not an official Bloxchain testnet`);
   }
@@ -46,6 +45,7 @@ export function officialTestnet(name) {
     chainId: network.chainId,
     explorer: network.explorer,
     chain,
+    logRange,
     addresses: {
       ...getOfficialBasicMint(network),
       GuardControllerDefinitions: getOfficialAddress(

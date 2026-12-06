@@ -167,59 +167,68 @@ export async function setupBudgetTestnet(
     setup.push({ step, tx });
     log(`${step}: ${txLink(network, tx)}`);
   };
-  const deployed = await deployBudget({
-    client,
-    chain,
-    ownerWallet: wallet(config.ownerKey),
-    factory: network.addresses.factory,
-    mintGas: network.mintGas,
-    relay: relay.address,
-    recovery: config.recovery,
-    merchants: [config.merchant],
-    supply: TESTNET_SUPPLY,
-    rules: DEMO_RULES,
-    receiptTimeout: RECEIPT_TIMEOUT,
-    onTx: heard,
-  });
-  log(`account: ${addressLink(network, deployed.account)}`);
-  const ctx = budgetContext({
-    client,
-    chain,
-    relay: wallet(config.relayKey),
-    addresses: network.addresses,
-    account: deployed.account,
-    budget: deployed.budget,
-    token: deployed.token,
-    signers: { owner },
-    receiptTimeout: RECEIPT_TIMEOUT,
-  });
-  const configured = await configureBudgetAccount(ctx, {
-    agent: config.agent,
-    approver: config.approver,
-  });
-  for (const [i, tx] of configured.batches.entries()) {
-    heard(`configure-${i + 1}`, tx);
-  }
-  heard('allowance', configured.allowance.tx);
-  const budget = await readBudget(ctx);
-  assert.equal(budget.balance, TESTNET_SUPPLY);
-  assert.equal(budget.perPaymentCap, DEMO_RULES.paymentCap);
-
   const result = {
     network: network.name,
     chainId: network.chainId,
     explorer: network.explorer,
     official: network.addresses,
-    account: deployed.account,
-    token: deployed.token,
-    budget: deployed.budget,
-    fromBlock: deployed.fromBlock,
+    complete: false,
     roles,
     merchant: config.merchant,
     rules: { ...DEMO_RULES, supply: TESTNET_SUPPLY },
     setup,
     runs: [],
   };
+  try {
+    const deployed = await deployBudget({
+      client,
+      chain,
+      ownerWallet: wallet(config.ownerKey),
+      factory: network.addresses.factory,
+      mintGas: network.mintGas,
+      relay: relay.address,
+      recovery: config.recovery,
+      merchants: [config.merchant],
+      supply: TESTNET_SUPPLY,
+      rules: DEMO_RULES,
+      receiptTimeout: RECEIPT_TIMEOUT,
+      onTx: heard,
+    });
+    Object.assign(result, {
+      account: deployed.account,
+      token: deployed.token,
+      budget: deployed.budget,
+      fromBlock: deployed.fromBlock,
+    });
+    log(`account: ${addressLink(network, deployed.account)}`);
+    const ctx = budgetContext({
+      client,
+      chain,
+      relay: wallet(config.relayKey),
+      addresses: network.addresses,
+      account: deployed.account,
+      budget: deployed.budget,
+      token: deployed.token,
+      signers: { owner },
+      receiptTimeout: RECEIPT_TIMEOUT,
+    });
+    await configureBudgetAccount(
+      ctx,
+      { agent: config.agent, approver: config.approver },
+      { onTx: heard }
+    );
+    const budget = await readBudget(ctx);
+    assert.equal(budget.balance, TESTNET_SUPPLY);
+    assert.equal(budget.perPaymentCap, DEMO_RULES.paymentCap);
+    result.complete = true;
+  } catch (error) {
+    // Keep what was sent: the links are the only way to find a half-made account.
+    if (setup.length > 0) {
+      result.error = error.shortMessage ?? error.message;
+      record.write(config.recordPath, result, 'wx');
+    }
+    throw error;
+  }
   record.write(config.recordPath, result, 'wx');
   return { sent: true, plan, record: result };
 }
@@ -239,6 +248,11 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
   if (deployment.chainId !== network.chainId) {
     throw new Error(
       `${config.recordPath} is for ${deployment.network}, not ${network.name}`
+    );
+  }
+  if (deployment.complete !== true) {
+    throw new Error(
+      `The setup recorded in ${config.recordPath} did not finish. Move it away and set up again.`
     );
   }
   const keys = {
@@ -261,6 +275,7 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
     account: deployment.account,
     budget: deployment.budget,
     token: deployment.token,
+    logRange: network.logRange,
   });
   const budget = await readBudget(ctx);
   const funding = await fundingCheck(client, [
@@ -280,40 +295,50 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
 
   const startBlock = await client.getBlockNumber();
   const at = new Date().toISOString();
-  const outcome = await runWalletOutcomes({
-    client,
-    chain,
-    service: {
-      rpcUrl: config.rpcUrl,
-      chainId: network.chainId,
-      account: deployment.account,
-      budget: deployment.budget,
-      token: deployment.token,
-      fromBlock: startBlock,
-      relayKey: config.relayKey,
-      agentKey: config.agentKey,
-      retryCount: RETRIES,
-      receiptTimeout: RECEIPT_TIMEOUT,
-    },
-    approverKey: config.approverKey,
-    merchant: deployment.merchant,
-    // Any address outside the list will do; its key is thrown away.
-    stranger: privateKeyToAccount(generatePrivateKey()).address,
-    orderPrefix: `testnet-${at}`,
-    immediate: '10',
-  });
-  for (const [step, tx] of Object.entries(outcome.sent)) {
-    log(`${step}: ${txLink(network, tx)}`);
-  }
-  const run = {
-    at,
-    fromBlock: startBlock,
-    sent: outcome.sent,
-    notSent: outcome.notSent,
-    merchantReceived: outcome.merchantReceived,
-  };
+  const run = { at, fromBlock: startBlock, complete: false, sent: {} };
   deployment.runs.push(run);
-  record.write(config.recordPath, deployment, 'w');
+  try {
+    const outcome = await runWalletOutcomes({
+      client,
+      chain,
+      service: {
+        rpcUrl: config.rpcUrl,
+        chainId: network.chainId,
+        account: deployment.account,
+        budget: deployment.budget,
+        token: deployment.token,
+        fromBlock: startBlock,
+        relayKey: config.relayKey,
+        agentKey: config.agentKey,
+        retryCount: RETRIES,
+        receiptTimeout: RECEIPT_TIMEOUT,
+        logRange: network.logRange,
+      },
+      approverKey: config.approverKey,
+      merchant: deployment.merchant,
+      // Any address outside the list will do; its key is thrown away.
+      stranger: privateKeyToAccount(generatePrivateKey()).address,
+      orderPrefix: `testnet-${at}`,
+      immediate: '10',
+      onTx: (step, tx) => {
+        run.sent[step] = tx;
+        log(`${step}: ${txLink(network, tx)}`);
+      },
+    });
+    Object.assign(run, {
+      complete: true,
+      notSent: outcome.notSent,
+      merchantReceived: outcome.merchantReceived,
+    });
+  } catch (error) {
+    run.error = error.shortMessage ?? error.message;
+    throw error;
+  } finally {
+    // A run that sent anything is recorded, finished or not.
+    if (Object.keys(run.sent).length > 0) {
+      record.write(config.recordPath, deployment, 'w');
+    }
+  }
   return { sent: true, plan, run };
 }
 

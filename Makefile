@@ -145,10 +145,10 @@ budget_local:
 wallet_local:
 	node demo/bloxchain/run-wallet-local.mjs
 
-# 公開テストネット用のスクリプトを、そのテストネットを複製したローカルの Anvil で通す。公開ネットワークには
+# 公開テストネット用のスクリプトを、Base Sepolia を複製したローカルの Anvil で通す。公開ネットワークには
 # 何も送らない。前提は forge build と `anvil --fork-url https://sepolia.base.org --host 127.0.0.1 --port 8545`。
 budget_fork:
-	node demo/bloxchain/run-budget-fork.mjs base-sepolia
+	node demo/bloxchain/run-budget-fork.mjs
 
 # 公開テストネットに予算口座を作る (持ち主が自分の鍵で実行する)。既定では確認だけで、BUDGET_SEND=1 のときだけ送る。
 # 変数は demo/bloxchain/testnet-config.mjs にある。

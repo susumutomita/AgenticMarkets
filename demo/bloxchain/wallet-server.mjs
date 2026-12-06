@@ -60,6 +60,7 @@ export async function startWalletServer(
     token: config.token,
     signers: { agent: privateKeyToAccount(config.agentKey) },
     receiptTimeout: config.receiptTimeout,
+    logRange: config.logRange,
   });
   const server = createServer(
     createWalletService({

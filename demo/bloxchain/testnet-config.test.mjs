@@ -39,8 +39,17 @@ describe('テストネットの選択', () => {
     );
   });
 
-  it('Sepolia では、公式ファイルにあるネットワーク別の口座作成のガス上限を使う', () => {
-    assert.equal(officialTestnet('sepolia').mintGas, 100_000_000n);
+  it('Base Sepolia では、公開 RPC のログ検索の上限に合わせて 200 ブロックずつ読む', () => {
+    assert.equal(officialTestnet('base-sepolia').logRange, 200n);
+  });
+
+  it('ガスがフォークと合わない Sepolia と、試していないテストネットは拒否する', () => {
+    for (const name of ['sepolia', 'optimism-sepolia', 'arbitrum-sepolia']) {
+      assert.throws(
+        () => officialTestnet(name),
+        /must be one of base-sepolia$/
+      );
+    }
   });
 
   it('公式ファイルに載っていてもメインネットは拒否する', () => {

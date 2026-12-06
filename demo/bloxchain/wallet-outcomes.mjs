@@ -11,11 +11,14 @@ import { json } from './wallet-service.mjs';
 
 /**
  * @param service the wallet service config without tokens or port: rpcUrl, chainId, account,
- *   budget, token, fromBlock, relayKey, agentKey, and optionally retryCount and receiptTimeout.
+ *   budget, token, fromBlock, relayKey, agentKey, and optionally retryCount, receiptTimeout and
+ *   logRange.
  * @param approverKey the Bot's key; it signs decisions and never enters the service.
  * @param merchant a listed merchant; stranger an address that is not listed.
  * @param orderPrefix makes order ids unique per run, since Budget refuses a settled order id.
  * @param immediate the DUSD amount paid within the caps.
+ * @param onTx hears (step, hash) as soon as each response with a transaction comes back, so a
+ *   failure later in the run does not lose the earlier transactions.
  */
 export async function runWalletOutcomes({
   client,
@@ -26,7 +29,16 @@ export async function runWalletOutcomes({
   stranger,
   orderPrefix,
   immediate = '40',
+  onTx = () => undefined,
 }) {
+  const sent = {};
+  const heard = (step, response) => {
+    if (response.body?.tx) {
+      sent[step] = response.body.tx;
+      onTx(step, response.body.tx);
+    }
+    return response;
+  };
   const agentToken = randomBytes(24).toString('hex');
   const botToken = randomBytes(24).toString('hex');
   const holds = [];
@@ -97,33 +109,45 @@ export async function runWalletOutcomes({
     );
 
     // Outcome 1: within both caps, settled at once.
-    const paid = await pay(immediate, 'immediate');
+    const paid = heard('immediate', await pay(immediate, 'immediate'));
     assert.equal(paid.status, 201);
     assert.equal(paid.body.route, 'immediate');
     assert.equal(paid.body.status, 'COMPLETED');
 
     // Outcome 2: over the cap, held, then approved by the approver's signature...
-    const held = await pay('500', 'large-approved');
+    const held = heard('largeHeld', await pay('500', 'large-approved'));
     assert.equal(held.status, 202);
     assert.equal(held.body.route, 'held');
     assert.equal(held.body.notified, true);
     assert.equal(holds.at(-1).txId, held.body.txId);
-    const approved = await decide(held.body.txId, 'approve');
+    const approved = heard(
+      'largeApproved',
+      await decide(held.body.txId, 'approve')
+    );
     assert.equal(approved.status, 201);
     assert.equal(approved.body.status, 'COMPLETED');
     const settled = await call('GET', `/payments/${held.body.txId}`);
     assert.equal(settled.body.status, 'COMPLETED');
 
     // ...or cancelled.
-    const heldToCancel = await pay('300', 'large-cancelled');
+    const heldToCancel = heard(
+      'cancelHeld',
+      await pay('300', 'large-cancelled')
+    );
     assert.equal(heldToCancel.status, 202);
-    const cancelled = await decide(heldToCancel.body.txId, 'cancel');
+    const cancelled = heard(
+      'cancelled',
+      await decide(heldToCancel.body.txId, 'cancel')
+    );
     assert.equal(cancelled.status, 200);
     assert.equal(cancelled.body.status, 'CANCELLED');
 
     // The agent's token cannot relay a decision, and an agent-signed approval is refused on chain
     // even when it arrives with the bot token. The relay does not send it.
-    const heldForAgent = await pay('200', 'large-agent-signed');
+    const heldForAgent = heard(
+      'agentSignedHeld',
+      await pay('200', 'large-agent-signed')
+    );
     assert.equal(heldForAgent.status, 202);
     const agentTokenDecides = await call(
       'POST',
@@ -150,17 +174,26 @@ export async function runWalletOutcomes({
     assert.equal(agentSigned.body.status, 'REVERTED');
     assert.equal(agentSigned.body.error, 'SignerNotAuthorized');
     assert.equal(await nonceOf(relayAddress), relayNonce);
-    const agentHoldCancelled = await decide(heldForAgent.body.txId, 'cancel');
+    const agentHoldCancelled = heard(
+      'agentSignedHoldCancelled',
+      await decide(heldForAgent.body.txId, 'cancel')
+    );
     assert.equal(agentHoldCancelled.status, 200);
 
     // Outcome 3: a merchant that is not listed fails on chain, small or large. A large one is
     // not held and the owner is not asked to approve it.
-    const unknown = await pay('5', 'unknown-small', stranger);
+    const unknown = heard(
+      'unknownMerchant',
+      await pay('5', 'unknown-small', stranger)
+    );
     assert.equal(unknown.status, 422);
     assert.equal(unknown.body.status, 'FAILED');
     assert.equal(unknown.body.error, 'UnknownMerchant');
     const holdsBefore = holds.length;
-    const unknownLarge = await pay('500', 'unknown-large', stranger);
+    const unknownLarge = heard(
+      'unknownMerchantLarge',
+      await pay('500', 'unknown-large', stranger)
+    );
     assert.equal(unknownLarge.status, 422);
     assert.equal(unknownLarge.body.route, 'immediate');
     assert.equal(unknownLarge.body.error, 'UnknownMerchant');
@@ -180,17 +213,7 @@ export async function runWalletOutcomes({
     assert.equal(await nonceOf(approver.address), approverNonce);
 
     return {
-      sent: {
-        immediate: paid.body.tx,
-        largeHeld: held.body.tx,
-        largeApproved: approved.body.tx,
-        cancelHeld: heldToCancel.body.tx,
-        cancelled: cancelled.body.tx,
-        agentSignedHeld: heldForAgent.body.tx,
-        agentSignedHoldCancelled: agentHoldCancelled.body.tx,
-        unknownMerchant: unknown.body.tx,
-        unknownMerchantLarge: unknownLarge.body.tx,
-      },
+      sent,
       // Refused when the relay simulated it: no transaction exists for these.
       notSent: {
         agentTokenDecides: agentTokenDecides.status,
