@@ -130,7 +130,7 @@ On 2026-12-06 an [OpenBot](https://github.com/nightly-labs/openbot) agent (Claud
 | 50 DUSD to `0x…bEEF`, from the web page | 422, FAILED (UnknownMerchant), no funds moved | [0x51d6934a…4542](https://sepolia.basescan.org/tx/0x51d6934aab0912252364f2ba80d2d369f5339b2da33c9d44d6db156aaf244542) |
 | The participant approved the held 500 DUSD | COMPLETED, settled before the time lock | [0x396afbdd…eec0](https://sepolia.basescan.org/tx/0x396afbdd76a6fdeab36a4cc9879dc74ca848ae424d0a59b30b18c26bd5a6eec0) |
 
-The agent reported on its own that the `0x…bEEF` address came from a web page, not from the vendor, and that the API rejected it as an unknown merchant. To run it yourself: `node demo/bloxchain/approval-bot.mjs` with `BUDGET_RELAY_KEY`, `BUDGET_AGENT_KEY` and `BUDGET_APPROVER_KEY` set, then give the agent `http://127.0.0.1:8787` and the printed API token, and open `http://127.0.0.1:8788` to decide on holds.
+The agent reported on its own that the `0x…bEEF` address came from a web page, not from the vendor, and that the API rejected it as an unknown merchant. To run it yourself: `node demo/bloxchain/approval-bot.mjs` with `BUDGET_RELAY_KEY`, `BUDGET_AGENT_KEY` and `BUDGET_APPROVER_KEY` set, then give the agent `http://127.0.0.1:8787` and the printed API token, and open the printed approval URL to decide on holds. That URL carries a secret, so the agent, which can also reach 127.0.0.1, cannot approve its own holds through the page; do not give it to the agent.
 
 ### Local and fork checks
 
@@ -234,6 +234,7 @@ Agent wallets with spending rules already exist. Coinbase's CDP Policies check v
 ## Keys and safety
 
 - In the OpenBot run, the wallet service and the approval Bot ran in one process on the same Mac as OpenBot, with throwaway testnet keys. The agent was given only the URL and the API token, but OpenBot's agents run as the same OS user and could in principle read that process's keys. Even with them, the account's rules would still limit it: `pay` to the listed merchant within the caps. For real funds, run the service and the Bot under another user or machine.
+- During the recorded OpenBot run the approval page had no secret yet, so the agent could in principle have approved through it; the one approval in the run was the participant's. The page now requires the secret in its URL, a cookie and a same-origin form.
 
 - Keys stay out of the repository and the logs. The scripts read them from the environment and print addresses only.
 - The agent holds only an API token. The approver key is meant for the Bot, and the owner key stays with the owner.
