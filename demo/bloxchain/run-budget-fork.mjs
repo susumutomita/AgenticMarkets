@@ -128,6 +128,11 @@ export async function runBudgetFork({ port = 8545 } = {}) {
   assert.equal(stopped.length, 1);
   assert.equal(stopped[0].complete, false);
   assert.deepEqual(Object.keys(stopped[0].sent), ['immediate', 'largeHeld']);
+  // The request sent to be refused waits for a finished payment run.
+  await assert.rejects(
+    refuseBudgetTestnet(config(send, 'refuse')),
+    /no finished payment run/
+  );
 
   // Receipts read 3 blocks per eth_getLogs call, to exercise the paging a public RPC needs.
   const paged = config(send, 'run');
@@ -173,6 +178,10 @@ export async function runBudgetFork({ port = 8545 } = {}) {
     log: (line) => lines.push(line),
   });
   assert.equal(refused.refusal.result, 'REVERTED (NoPermission)');
+  assert.equal(
+    refused.refusal.caller.toLowerCase(),
+    addressOf('relay').toLowerCase()
+  );
   const refusals = JSON.parse(
     readFileSync(send.BUDGET_RECORD, 'utf8')
   ).refusals;
@@ -225,7 +234,7 @@ export async function runBudgetFork({ port = 8545 } = {}) {
     output[3],
     /\| Rejected on chain: 5 DUSD to an unlisted merchant \| FAILED \(UnknownMerchant\) \|/
   );
-  assert.match(output[3], /skipping the hold \| REVERTED \(NoPermission\) \|/);
+  assert.match(output[3], /sent by the relay \| REVERTED \(NoPermission\) \|/);
 
   // Gas used per sender and per setup step. The ETH paid is at the fork's own fee, not the
   // testnet's: multiply the gas by the testnet's gas price for the real cost.

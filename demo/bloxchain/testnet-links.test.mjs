@@ -106,9 +106,10 @@ describe('README の証拠の表', () => {
     );
     assert.match(
       text,
-      /\| Request \| Result \| Transaction \|\n\| --- \| --- \| --- \|\n\| The agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold \| REVERTED \(NoPermission\) \| \[0x55555555…5555\]\(https:\/\/sepolia\.basescan\.org\/tx\/0x5{64}\) \|/
+      /\| Request \| Result \| Transaction \|\n\| --- \| --- \| --- \|\n\| A 500 DUSD `payLarge` in one step, skipping the hold: signed by the agent, sent by the relay \| REVERTED \(NoPermission\) \| \[0x55555555…5555\]\(https:\/\/sepolia\.basescan\.org\/tx\/0x5{64}\) \|/
     );
     assert.match(text, /leaves no record on the account/);
+    assert.match(text, /`NoPermission` names the relay as the caller/);
   });
 
   it('拒否の依頼がなければ、その表を出さない', () => {

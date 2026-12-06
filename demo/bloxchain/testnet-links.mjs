@@ -35,7 +35,7 @@ const RUN_STEPS = {
 
 const REFUSALS = {
   agentSkipsHold:
-    'The agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold',
+    'A 500 DUSD `payLarge` in one step, skipping the hold: signed by the agent, sent by the relay',
 };
 
 /** The latest entry that finished; a stopped run or refusal is never shown. */
@@ -93,7 +93,7 @@ export function markdownEvidence(record) {
       '| --- | --- | --- |',
       `| ${REFUSALS[refusal.step] ?? refusal.step} | ${refusal.result} | ${tx(refusal.tx)} |`,
       '',
-      'The wallet service never sends this request. The script signs it with the agent’s key and sends it with the relay’s key straight to the account, as a bypassed wallet service could. The account reverts the whole transaction, so it is mined with a failed status and leaves no record on the account. The error name comes from simulating the same call before sending.'
+      'The wallet service never sends this request. The script signs it with the agent’s key and sends it with the relay’s key straight to the account, as a bypassed wallet service could. The account reverts the whole transaction, so it is mined with a failed status and leaves no record on the account. `NoPermission` names the relay as the caller: `payLarge` has no one-step action, so no role can hold one. The error name comes from simulating the same call before sending.'
     );
   }
   return `${lines.join('\n')}\n`;

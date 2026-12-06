@@ -28,7 +28,7 @@ The agent never holds a key. It calls a wallet service with an API token; the se
 - Base Sepolia transactions: **to be added** after the owner's run. `make budget_testnet_links` generates the table from the run record.
 - Before that run: forge tests (every line and branch of `Budget` and `DemoToken`), the three outcomes on local Anvil, and the full Base Sepolia scripts against an Anvil fork of Base Sepolia with the official contracts. Nothing has been sent to a public network yet.
 - A payment refused by `Budget` mines as a successful outer transaction with a FAILED inner record (`TransactionEvent` and `TxExecutionResult` in the account's logs). The README explains how to read it.
-- One request that the account itself refuses is sent on purpose, so that a failed transaction exists: the agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold, and the relay sends it straight to the account, bypassing the wallet service. On the Base Sepolia fork it was mined as reverted (`NoPermission`) and the merchant received nothing. Whether public Base Sepolia mines it is checked by the owner's run.
+- One request that the account itself refuses is sent on purpose, so that a failed transaction exists: the agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold, and the relay sends it straight to the account, bypassing the wallet service. On the Base Sepolia fork it was mined as reverted with `NoPermission`, which names the relay as the caller because `payLarge` has no one-step action, and the merchant received nothing. Whether public Base Sepolia mines it is checked by the owner's run.
 
 ## Not done yet
 
@@ -51,7 +51,7 @@ ChatGPT assisted with the earlier verified-work market, its tests and its submis
 1. The problem and the four actors (30 s).
 2. The account on Base Sepolia, minted from the official `BasicFactory` (20 s).
 3. Allowed: a payment within the caps settles at once; open the transaction (30 s).
-4. Held: a 500 DUSD payment is held; the approver approves it and it settles before the time lock; a second one is cancelled; the agent's own approval is refused. Then open the failed transaction in which the agent tried to settle 500 DUSD without the hold (`NoPermission`) (70 s).
+4. Held: a 500 DUSD payment is held; the approver approves it and it settles before the time lock; a second one is cancelled; the agent's own approval is refused. Then open the failed transaction: a 500 DUSD `payLarge` in one step, signed by the agent and sent by the relay, refused with `NoPermission` (70 s).
 5. Rejected: a payment to an unlisted merchant. Show the explorer transaction next to the run output, which decodes the account's record as `FAILED (UnknownMerchant)`; the explorer alone shows a successful outer transaction (40 s).
 6. What the chain enforces and what is still off chain (20 s).
 

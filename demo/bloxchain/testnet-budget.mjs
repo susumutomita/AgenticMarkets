@@ -375,9 +375,11 @@ const REFUSAL = {
  * One request that the account refuses, sent on purpose so that a failed transaction exists on
  * the explorer: the agent signs a 500 DUSD payLarge to settle in one step, skipping the hold, and
  * the relay sends it straight to the account (agentSkipsHold). The wallet service never sends
- * this request. It is a step of its own, after the payment run, because whether Base Sepolia
- * mines a transaction that reverts is not proven; if it is never mined, it holds the relay's
- * next nonce, and only this step's record is left unfinished. Without config.send it only checks.
+ * this request. It is a step of its own and needs a finished payment run first, because whether
+ * Base Sepolia mines a transaction that reverts is not proven; one that is never mined may hold
+ * the relay's next nonce, and only this step's record is left unfinished. The account's
+ * NoPermission names the relay as the caller: payLarge has no one-step action, so no role can
+ * hold one. Without config.send it only checks.
  */
 export async function refuseBudgetTestnet(
   config,
@@ -388,6 +390,11 @@ export async function refuseBudgetTestnet(
     relay: config.relayKey,
     agent: config.agentKey,
   });
+  if (!deployment.runs.some(({ complete }) => complete === true)) {
+    throw new Error(
+      `${config.recordPath} has no finished payment run. Run the payments first (make budget_testnet_run): this request may hold the relay's nonce if it is never mined.`
+    );
+  }
   const { chain, client, wallet } = await connectTestnet(config);
   const funding = await fundingCheck(client, [
     { role: 'relay', address: addresses.relay, gas: SEND_GAS },
@@ -434,6 +441,8 @@ export async function refuseBudgetTestnet(
     Object.assign(refusal, {
       complete: true,
       result: `REVERTED (${refused.error})`,
+      // The address the account names as lacking permission: the relay that sent the call.
+      caller: refused.args?.caller,
     });
     log(`${REFUSAL.step}: ${refusal.result} ${txLink(network, refusal.tx)}`);
   } catch (error) {
