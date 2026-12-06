@@ -154,6 +154,15 @@ describe('支払いの実行の設定', () => {
     );
   });
 
+  it('記録から表を作る手順は、鍵を求めない', () => {
+    const config = testnetConfigFromEnv(
+      { BUDGET_NETWORK: 'base-sepolia' },
+      'links'
+    );
+    assert.equal(config.recordPath, defaultRecordPath('base-sepolia'));
+    assert.equal(config.send, false);
+  });
+
   it('知らない手順名を拒否する', () => {
     assert.throws(() => testnetConfigFromEnv(runEnv, 'deploy'), /Unknown step/);
   });

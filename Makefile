@@ -119,12 +119,12 @@ demo:
 	node demo/server.mjs
 
 demo_test:
-	node --test demo/market.test.mjs demo/browser-market.test.mjs demo/bloxchain/wallet-service.test.mjs demo/bloxchain/testnet-config.test.mjs
+	node --test demo/market.test.mjs demo/browser-market.test.mjs demo/bloxchain/wallet-service.test.mjs demo/bloxchain/testnet-config.test.mjs demo/bloxchain/testnet-links.test.mjs
 
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run
+.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run budget_testnet_links
 demo_governed:
 	node demo/server.mjs --governed
 
@@ -158,3 +158,7 @@ budget_testnet_setup:
 # 公開テストネットの口座で、3 通りの結果を送る。budget_testnet_setup の記録を読む。既定では確認だけである。
 budget_testnet_run:
 	node demo/bloxchain/budget-testnet.mjs run
+
+# 公開テストネットの記録から、README に載せる証拠の表 (Markdown) を出す。ネットワークにも鍵にも触れない。
+budget_testnet_links:
+	node demo/bloxchain/budget-testnet.mjs links

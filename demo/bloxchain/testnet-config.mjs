@@ -95,7 +95,7 @@ export const defaultRecordPath = (name) =>
 
 /**
  * @param step 'setup' needs the owner and relay keys (both funded) and the addresses of the other
- *   roles; 'run' needs the relay, agent and approver keys.
+ *   roles; 'run' needs the relay, agent and approver keys; 'links' needs no key.
  */
 export function testnetConfigFromEnv(env, step) {
   const network = officialTestnet(required(env, 'BUDGET_NETWORK'));
@@ -124,6 +124,7 @@ export function testnetConfigFromEnv(env, step) {
       approverKey: privateKey(env, 'BUDGET_APPROVER_KEY'),
     };
   }
+  if (step === 'links') return common;
   throw new Error(`Unknown step ${step}`);
 }
 

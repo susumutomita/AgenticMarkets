@@ -4,13 +4,16 @@
 // Usage:
 //   node demo/bloxchain/budget-testnet.mjs setup   mint and configure an account
 //   node demo/bloxchain/budget-testnet.mjs run     the three payment outcomes on that account
+//   node demo/bloxchain/budget-testnet.mjs links   the README's evidence table from the record
 // Needs `forge build` in contracts/. The variables are listed in testnet-config.mjs.
+import { readFileSync } from 'node:fs';
 import {
   runBudgetTestnet,
   setupBudgetTestnet,
   walletServiceEnv,
 } from './testnet-budget.mjs';
 import { testnetConfigFromEnv } from './testnet-config.mjs';
+import { markdownEvidence } from './testnet-links.mjs';
 
 const print = (line) => process.stdout.write(`${line}\n`);
 const show = (value) =>
@@ -24,6 +27,12 @@ const show = (value) =>
 
 async function main(step) {
   const config = testnetConfigFromEnv(process.env, step);
+  if (step === 'links') {
+    process.stdout.write(
+      markdownEvidence(JSON.parse(readFileSync(config.recordPath, 'utf8')))
+    );
+    return;
+  }
   const result =
     step === 'setup'
       ? await setupBudgetTestnet(config, { log: print })
@@ -47,8 +56,10 @@ async function main(step) {
 }
 
 const step = process.argv[2];
-if (step !== 'setup' && step !== 'run') {
-  console.error('Usage: node demo/bloxchain/budget-testnet.mjs setup|run');
+if (!['setup', 'run', 'links'].includes(step)) {
+  console.error(
+    'Usage: node demo/bloxchain/budget-testnet.mjs setup|run|links'
+  );
   process.exitCode = 2;
 } else {
   try {

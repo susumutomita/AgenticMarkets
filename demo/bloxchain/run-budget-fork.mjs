@@ -131,6 +131,17 @@ export async function runBudgetFork({ port = 8545 } = {}) {
     { log: (line) => lines.push(line) }
   );
   assert.equal(run.run.complete, true);
+  assert.deepEqual(run.run.recorded, {
+    immediate: 'COMPLETED',
+    largeHeld: 'PENDING',
+    largeApproved: 'COMPLETED',
+    cancelHeld: 'PENDING',
+    cancelled: 'CANCELLED',
+    agentSignedHeld: 'PENDING',
+    agentSignedHoldCancelled: 'CANCELLED',
+    unknownMerchant: 'FAILED (UnknownMerchant)',
+    unknownMerchantLarge: 'FAILED (UnknownMerchant)',
+  });
   // A run with the agent key in the relay's place is refused before connecting.
   await assert.rejects(
     runBudgetTestnet(config({ ...send, BUDGET_RELAY_KEY: keys.agent }, 'run')),
@@ -140,7 +151,7 @@ export async function runBudgetFork({ port = 8545 } = {}) {
   // The owner's command itself, with BUDGET_SEND=1, on a new record: it must finish and must
   // print no key.
   const viaCli = { ...process.env, ...send, BUDGET_RECORD: recordPath('cli') };
-  const output = ['setup', 'run'].map((step) => {
+  const output = ['setup', 'run', 'links'].map((step) => {
     const result = spawnSync(process.execPath, [cli, step], {
       env: viaCli,
       encoding: 'utf8',
@@ -158,7 +169,11 @@ export async function runBudgetFork({ port = 8545 } = {}) {
   assert.match(output[0], /WALLET_FROM_BLOCK=\d+/);
   assert.match(
     output[1],
-    /unknownMerchant: https:\/\/sepolia\.basescan\.org\/tx\//
+    /unknownMerchant: FAILED \(UnknownMerchant\) https:\/\/sepolia\.basescan\.org\/tx\//
+  );
+  assert.match(
+    output[2],
+    /\| Rejected on chain: 5 DUSD to an unlisted merchant \| FAILED \(UnknownMerchant\) \|/
   );
 
   // Gas used per sender and per setup step. The ETH paid is at the fork's own fee, not the

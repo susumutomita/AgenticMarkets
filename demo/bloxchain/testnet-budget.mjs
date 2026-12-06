@@ -295,7 +295,13 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
 
   const startBlock = await client.getBlockNumber();
   const at = new Date().toISOString();
-  const run = { at, fromBlock: startBlock, complete: false, sent: {} };
+  const run = {
+    at,
+    fromBlock: startBlock,
+    complete: false,
+    sent: {},
+    recorded: {},
+  };
   deployment.runs.push(run);
   try {
     const outcome = await runWalletOutcomes({
@@ -320,9 +326,10 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
       stranger: privateKeyToAccount(generatePrivateKey()).address,
       orderPrefix: `testnet-${at}`,
       immediate: '10',
-      onTx: (step, tx) => {
+      onTx: (step, tx, recorded) => {
         run.sent[step] = tx;
-        log(`${step}: ${txLink(network, tx)}`);
+        run.recorded[step] = recorded;
+        log(`${step}: ${recorded} ${txLink(network, tx)}`);
       },
     });
     Object.assign(run, {

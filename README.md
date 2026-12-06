@@ -1,128 +1,193 @@
-# AgenticMarkets
+# AgenticMarkets: a budget account for an AI agent, enforced on chain
 
-検収に合格した仕事だけに支払う、エージェント間のローカル取引デモです。
+AgenticMarkets gives an AI agent a budget account instead of a wallet. The agent can pay on its own, but only inside rules that the chain enforces:
 
-Node.js 24 で `make demo` を実行し、[ローカルのデモ画面](http://127.0.0.1:3180)を開きます。
-支払い、返金、予算超過をそれぞれを試せます。
-[デモの起動手順と検証範囲](./demo/README.md) を参照してください。
+1. **Allowed.** A payment to a listed merchant within the caps settles on the agent's signature alone.
+2. **Held.** A payment above the caps cannot settle on the agent's signature. It waits on chain until an approver approves or cancels it. The approver decides on held payments and cannot change any rule.
+3. **Rejected.** A payment to a merchant that is not listed fails on chain, whatever the amount.
 
-以下は、本リポジトリの開発基盤です。
+The account is a [Bloxchain](https://docs.bloxchain.app/developers) governed Account, minted from the official `BasicFactory`. A small `Budget` contract holds the merchant list and the caps. The project targets the ParticleCS prize, Best Governed Agentic App with Bloxchain Protocol.
 
-## ツールスタック
+## Status
 
-| 用途 | ツール |
-|------|--------|
-| ランタイム | Bun |
-| バックエンド | Hono |
-| フロントエンド | Vite + React |
-| リンター/フォーマッター | Biome |
-| テスト | bun test |
-| Git フック | Husky + lint-staged |
+| Piece | State |
+| --- | --- |
+| `Budget` contract and the governed account setup | Done. Forge tests and local Anvil runs. |
+| Wallet service, the HTTP API the agent calls | Done. Unit tests and local Anvil runs. |
+| Base Sepolia setup and payment scripts | Done. Run end to end against an Anvil fork of Base Sepolia, using the official Bloxchain contracts. |
+| Public Base Sepolia run and explorer links | **Not run yet.** The owner sends it with their own keys. |
+| Approval Bot | Not built. Held payments are announced in the wallet service's log. |
+| Demo shop | Not built. |
+| OpenBot agent calling the wallet service | Not connected yet. |
 
-## セットアップ
+## Who can do what
+
+The agent itself never holds a key. It calls the wallet service with an API token.
+
+| Actor | Where the key lives | Can | Cannot (error on chain) |
+| --- | --- | --- | --- |
+| Owner | With the owner only | Mint the account, register functions and targets, create roles, approve or cancel held payments | (none) |
+| Agent | In the wallet service | Sign `pay` | Pay large amounts in one step (`NoPermission`), approve its own held payment (`SignerNotAuthorized`) |
+| Relay (broadcaster) | In the wallet service | Send signed requests, file a held request | Settle a held payment on its own, even after the time lock (`NoPermission`) |
+| Approver | In the approval Bot | Sign approve or cancel on a held `payLarge` | Change a rule or whitelist another contract (`SignerNotAuthorized`) |
+| Recovery | Address only | Bloxchain's recovery role | (unused in the demo) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Agent["AI agent (API token only)"] -->|"POST /payments"| Service["Wallet service (agent key, relay key)"]
+  Bot["Approval Bot, planned (approver key)"] -->|"signed approve or cancel"| Service
+  Service -->|"within caps: pay, signed by the agent"| Account["Governed Account (official BasicFactory)"]
+  Service -->|"over caps: held payLarge request"| Account
+  Account -->|"pay or payLarge"| Budget["Budget (merchant list, caps)"]
+  Budget -->|"transferFrom"| Merchant["Listed merchant"]
+```
+
+The wallet service reads the caps and the period's remaining amount, then sends either a `pay` signed by the agent or a held `payLarge` request. It routes a payment to an unlisted merchant to `pay` whatever the amount, so the chain refuses it instead of asking the owner to approve it. The service keeps no state: payment status comes from the account's records, and receipts from `Budget`'s `Paid` events.
+
+### What the chain enforces
+
+On the account (Bloxchain):
+
+- `pay` and `payLarge` may call `Budget` and nothing else. `approve` may call `DemoToken` and nothing else.
+- `payLarge` has no one-step action, so it can only enter as a held request. No role can skip the hold.
+- The agent may sign `pay` only. The approver may sign approve or cancel on `payLarge` only. A signed approval settles at once, before the one-day time lock ends.
+
+In `Budget`:
+
+- Only the account may call it.
+- Both `pay` and `payLarge` refuse an unlisted merchant, a zero amount and an order id that was already settled.
+- `pay` also checks the cap per payment and the total per period. `payLarge` does not, because a person approved its amount.
+
+The demo rules are 100 DUSD per payment and 150 DUSD per day. They are fixed when `Budget` is deployed. Changing them means deploying a new `Budget` and whitelisting it, which only the owner can do. Funds stay in the account; `Budget` pulls them through the account's token allowance.
+
+### How a rejection shows up
+
+- **Refused by `Budget`** (`UnknownMerchant`, `OverCap`, `OverPeriodCap`, `OrderAlreadySettled`). The outer transaction succeeds, because the account accepted the request, and the account records the inner call as FAILED. The result is in the account's logs: `TransactionEvent` carries the status and `TxExecutionResult` carries the revert data. The scripts decode both and print, for example, `FAILED (UnknownMerchant)`.
+- **Refused by the account** (wrong signer, missing permission, target not whitelisted). The call reverts. The wallet service simulates each payment and each hold decision before sending it, and does not send one that would revert, so no transaction exists. The scripts report these as not sent.
+
+## Evidence
+
+### Base Sepolia
+
+**Not run yet.** After the owner's run, `make budget_testnet_links` prints the table for this section from `demo/bloxchain/deployments/base-sepolia.json`: the account, `Budget` and `DemoToken` addresses, every setup transaction, and each payment with the status the account recorded.
+
+### Local and fork checks
+
+| Command | What it checks |
+| --- | --- |
+| `cd contracts && forge test` | `Budget` and `DemoToken`; `forge coverage` reports every line and branch covered |
+| `make budget_local` | The three outcomes and the account-level refusals, on local Anvil |
+| `make wallet_local` | The three outcomes through the wallet service's HTTP API, on local Anvil |
+| `make budget_fork` | The Base Sepolia scripts against an Anvil fork of Base Sepolia, with the official contracts; also stopped runs, key mix-ups and that no key reaches the output |
+| `make demo_test` | Unit tests of the wallet service and the testnet scripts |
+
+Nothing in these checks is sent to a public network.
+
+## Setup
+
+Tested with Node.js 26.13 (22 or later should work) and Foundry 1.5.1 (`forge`, `anvil`). Bun runs the repository's lint and checks.
 
 ```bash
-# 依存をインストール（lifecycle scripts 無効）
-make install
-
-# Git hooks を有効化（必要時のみ）
-make setup-hooks
-
-# プロジェクトをスキャフォールド（初回のみ）
-# Claude Code で以下を実行
-/init-project
+npm ci --prefix demo/bloxchain --ignore-scripts
+(cd contracts && forge build)
 ```
 
-## コマンド
+### Run locally
 
 ```bash
-make install        # 依存をインストール（ignore-scripts）
-make setup-hooks    # Husky hooks をセットアップ
-make dev            # 全パッケージを開発モードで起動
-make lint           # biome check
-make format         # biome format
-make typecheck      # tsc --noEmit（全ワークスペース）
-make test           # bun test（全ワークスペース）
-make harness_test   # architecture-harness の検出ロジックをテスト
-nr check:pre-release # 公開品質 invariant を全件スキャン
-make audit_deps     # 依存 lifecycle script の baseline 監査（ADR-0007）
-make build          # ビルド（全ワークスペース）
-make before-commit  # コミット前チェック（harness + test + 公開品質 + lint）
-make ci_local       # CI 完全ミラー（audit_deps + harness 全件 + before-commit）
+anvil --host 127.0.0.1 --chain-id 31337 --hardfork osaka --silent
 ```
 
-## スキル
+In another terminal:
 
-| スキル | 説明 |
-|--------|------|
-| `/init-project` | packages/backend（Hono）と packages/frontend（Vite + React）をスキャフォールド |
-| `/feature` | 新機能開発のオーケストレーション（ヒアリング → 仕様化 → Issue → 並列実装） |
-| `/architecture-harness` | invariant の機械検証。`why <RULE_ID>` で意図を表示 |
-| `/skill-audit` | スキル・フック・設定の監査。サードパーティスキルの導入前検査 |
-| `/follow-up` | scope 外の発見をフォローアップとして記録・解消管理 |
-| `/blindspot-pass` | 設計・Issue・PR・実装経路の未知を証拠付きで探索する review-only 検査 |
-| `/frontend-design` | 高品質なフロントエンド実装 |
-
-## ディレクトリ構成
-
-```
-.
-├── .claude/
-│   ├── settings.json       # Claude Code フック設定
-│   ├── rules/              # path-scoped ルール（対象パス作業時に自動ロード）
-│   ├── scripts/            # フック実行スクリプト
-│   └── skills/             # カスタムスキル
-├── packages/
-│   ├── backend/            # /init-project で Hono サーバーを生成
-│   └── frontend/           # /init-project で Vite + React を生成
-├── biome.json              # リンター/フォーマッター設定
-├── CLAUDE.md               # AI エージェント向け開発ガイドライン
-└── Makefile
+```bash
+make budget_local
 ```
 
-## サプライチェイン防御
+```bash
+make wallet_local
+```
 
-このテンプレートは Shai-Hulud 系（[Flatt Security の解説](https://blog.flatt.tech/entry/mini_shai_hulud_2nd)）のサプライチェイン攻撃を多層で防ぐデフォルト値を持つ。
+### Run against a fork of Base Sepolia
 
-- `make install` / `make install_ci` は常に `--ignore-scripts` を付ける。**Bun は `.npmrc` の `ignore-scripts` も `npm_config_ignore_scripts` 環境変数も読まない**（公式 docs では `bunfig.toml` のみが設定経路）ため、Bun を叩くコマンド側で毎回明示する必要がある。husky の `prepare` も巻き添えで止まるので `make setup-hooks` で明示的に opt-in する。
-- `bunfig.toml` の `trustedDependencies = []` で、Bun がデフォルトで信頼する「top 500 npm パッケージ」の lifecycle script もゼロにする。
-- `make before-commit` が走らせる `architecture-harness` が、Git URL 依存・lifecycle hook の濫用・IOC ファイル名・ロックファイル内の Git 解決を機械的に検出する（`INVARIANT_NO_GIT_DEPENDENCY` / `INVARIANT_LIFECYCLE_HOOK_SCOPED` / `INVARIANT_NO_KNOWN_IOC` / `INVARIANT_LOCKFILE_NO_GIT_RESOLUTION`）。
-- `make audit_deps` が lifecycle script を持つ依存の集合を `scripts/audit-baseline.json` に固定し、新規パッケージの出現・既存依存への hook 追加を CI で検出する。実行を止める防御（上記）に対し、こちらは攻撃面の増加に「気づく」防御（`INVARIANT_DEPS_LIFECYCLE_AUDITED`、[ADR-0007](./docs/adr/0007-ci-supply-chain-gates.md)）。
-- GitHub Actions の `uses:` は full commit SHA でピン留めし、`architecture-harness` が機械強制する（`INVARIANT_CI_ACTION_SHA_PINNED`）。
-- CI は `safe-chain` + 上記設定で重ねる。CI と同じ検査は `make ci_local` でローカル再現できる。
-- `.npmrc` は **意図的に置かない**。Bun は読まないので Bun の防御には寄与せず、「効いていそうで効いていない」security theater になるため。本テンプレートは Bun 専用。pnpm/npm/yarn を併用する派生プロジェクトは自分で `.npmrc` を足す。
+```bash
+anvil --fork-url https://sepolia.base.org --host 127.0.0.1 --port 8545 --silent
+```
 
-設計判断の正本は [ADR-0001](./docs/adr/0001-supply-chain-hardening.md)、invariant 一覧は [docs/architecture/harness.md](./docs/architecture/harness.md) を参照。
+```bash
+make budget_fork
+```
 
-## スキル・フックの監査
+### Run on Base Sepolia
 
-スキル（`.claude/skills/`）とフック（`.claude/scripts/`、`.claude/settings.json`）はモデルのコンテキストに注入される実行可能な指示であり、npm 依存と同じくサプライチェインの一部として扱う。[NVIDIA SkillSpector](https://github.com/nvidia/skillspector) の知見を `architecture-harness` に移植し、以下を機械検出する。
+You need two funded wallets, owner and relay. A few thousandths of an ETH each is plenty at current fees; the check prints the exact amount. The agent and approver need keys but no ETH. The recovery and merchant roles need addresses only. Read keys without echoing them, so that they stay out of the shell history.
 
-- `INVARIANT_SKILL_FRONTMATTER_VALID` — SKILL.md の frontmatter 検証（name とディレクトリ名の一致、description の品質）。
-- `INVARIANT_SKILL_NO_HIDDEN_INSTRUCTIONS` — 不可視 Unicode・base64 ブロック・HTML コメントによる隠し指示の検出。
-- `INVARIANT_SKILL_NO_EXFIL_EXEC` — リモート取得のシェルパイプ実行・base64 デコード実行の検出。
+```bash
+export BUDGET_NETWORK=base-sepolia
+read -rs BUDGET_OWNER_KEY && export BUDGET_OWNER_KEY
+read -rs BUDGET_RELAY_KEY && export BUDGET_RELAY_KEY
+export BUDGET_AGENT=0x... BUDGET_APPROVER=0x... BUDGET_RECOVERY=0x... BUDGET_MERCHANT=0x...
+make budget_testnet_setup
+```
 
-サードパーティスキルの導入前検査と目視レビューのチェックリストは `/skill-audit` スキルに集約している。設計判断は [ADR-0002](./docs/adr/0002-skill-audit-invariants.md) を参照。
+The command only checks until you add `BUDGET_SEND=1`: the chain id, the official contracts, that every role has its own address, and the balances. Then:
 
-## 公開前レビュー
+```bash
+BUDGET_SEND=1 make budget_testnet_setup
+```
 
-公開前の人間向け確認事項は
-[公開前チェックリスト](./docs/checklists/pre-release.md) を入口に、
-セキュリティ、アクセシビリティ、SEO / OGP、運用へ分割している。
-`nr check:pre-release` は、認証情報のブラウザ保存、危険な HTML 出力、
-安全でない外部リンク、画像の代替テキスト不足、公開 metadata の不足、
-本番ページの `noindex` を検出する。PR テンプレートと GitHub Actions から同じゲートを実行する。
+```bash
+read -rs BUDGET_AGENT_KEY && export BUDGET_AGENT_KEY
+read -rs BUDGET_APPROVER_KEY && export BUDGET_APPROVER_KEY
+BUDGET_SEND=1 make budget_testnet_run
+```
 
-機械検査できない認可、cache、復旧、監視はチェックリストとレビューで確認する。
-設計判断と自動化の境界は
-[ADR-0006](./docs/adr/0006-pre-release-quality-guardrails.md) を参照。
+```bash
+make budget_testnet_links
+```
 
-## 開発ガイドライン
+The record in `demo/bloxchain/deployments/` holds addresses and transaction hashes only. Only Base Sepolia is accepted; mainnets are refused. A public Sepolia mint takes about 77M gas against 16M on an Anvil fork, so the fork does not show whether the scripts' gas limits are enough there.
 
-[CLAUDE.md](./CLAUDE.md) を参照。完了の品質基準は [docs/architecture/quality-bar.md](./docs/architecture/quality-bar.md)、その根拠は [ADR-0003](./docs/adr/0003-quality-first-no-mvp.md) にある。MVP は完了条件ではない。プロがそのまま使える品質で初回から出すことをデフォルトとする。
+### The wallet service
 
-## 共通の検証入口
+`node demo/bloxchain/wallet-server.mjs` starts it on 127.0.0.1 with the `WALLET_*` variables that `demo/bloxchain/wallet-service.mjs` reads. `make budget_testnet_setup` prints the non-secret ones.
 
-`make verify` は既存の CI 相当チェックを実行し、対象コミット・コマンド・結果・ログを記録します。
-Python 3.10 以上が必要です。`make verify_release` はアプリ固有の受け入れ検証が未設定なら blocked になります。
-[検証契約と既存リポジトリへの適用](docs/architecture/verification.md) を参照してください。
+| Route | Token | Result |
+| --- | --- | --- |
+| `GET /balance` | Agent | Balance, caps and what is left this period |
+| `POST /payments` | Agent | 201 settled, 202 held, 422 refused with the error name |
+| `GET /payments/:txId` | Agent | The account's record of a payment |
+| `GET /receipts` | Agent | Settled payments, from `Budget`'s `Paid` events |
+| `POST /holds/:txId/approve`, `POST /holds/:txId/cancel` | Bot | Relays a decision the approver already signed |
+
+## How this differs from an agent wallet
+
+Agent wallets with spending rules already exist. Coinbase's CDP Policies check value limits and address allowlists off chain, and Spend Permissions enforce a periodic allowance on chain. The difference claimed here is narrower: a payment above the limits is held instead of refused, and a person decides it through an approver role that cannot change the rules. The wallet service, not the chain, decides to file the hold; the chain guarantees that such a payment cannot settle without that approval. We read the other products' documentation and did not run them.
+
+## Keys and safety
+
+- Keys stay out of the repository and the logs. The scripts read them from the environment and print addresses only.
+- The agent holds only an API token. The approver key is meant for the Bot, and the owner key stays with the owner.
+- A key in an environment variable can be read by other processes of the same OS user. Run the wallet service under a different user or machine from the agent.
+- Test tokens and testnets only.
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| `contracts/src/Budget.sol`, `contracts/src/DemoToken.sol` | The payment rules and the demo token |
+| `demo/bloxchain/budget.mjs` | Account setup and the payment steps |
+| `demo/bloxchain/wallet-service.mjs`, `wallet-server.mjs` | The wallet service |
+| `demo/bloxchain/testnet-*.mjs`, `budget-testnet.mjs` | The Base Sepolia scripts |
+| `docs/design/2026-12-05-budget-account.md` | Design record, in Japanese |
+| `Plan.md` | Plan and investigation log, in Japanese |
+| `FEEDBACK.md` | Feedback for the Bloxchain team |
+| `docs/development.md` | Tooling inherited from the repository template, in Japanese |
+
+The repository began as a market that pays only for verified work. That earlier demo is described in [demo/README.md](./demo/README.md) and is not part of this submission.
+
+## License
+
+MIT

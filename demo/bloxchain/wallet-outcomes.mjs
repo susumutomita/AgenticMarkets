@@ -17,8 +17,9 @@ import { json } from './wallet-service.mjs';
  * @param merchant a listed merchant; stranger an address that is not listed.
  * @param orderPrefix makes order ids unique per run, since Budget refuses a settled order id.
  * @param immediate the DUSD amount paid within the caps.
- * @param onTx hears (step, hash) as soon as each response with a transaction comes back, so a
- *   failure later in the run does not lose the earlier transactions.
+ * @param onTx hears (step, hash, recorded) as soon as each response with a transaction comes
+ *   back, so a failure later in the run does not lose the earlier transactions. `recorded` is the
+ *   account's own record of the call, such as COMPLETED, PENDING or FAILED (UnknownMerchant).
  */
 export async function runWalletOutcomes({
   client,
@@ -32,10 +33,13 @@ export async function runWalletOutcomes({
   onTx = () => undefined,
 }) {
   const sent = {};
+  const recorded = {};
   const heard = (step, response) => {
-    if (response.body?.tx) {
-      sent[step] = response.body.tx;
-      onTx(step, response.body.tx);
+    const { tx, status, error } = response.body ?? {};
+    if (tx) {
+      sent[step] = tx;
+      recorded[step] = error ? `${status} (${error})` : status;
+      onTx(step, tx, recorded[step]);
     }
     return response;
   };
@@ -214,6 +218,7 @@ export async function runWalletOutcomes({
 
     return {
       sent,
+      recorded,
       // Refused when the relay simulated it: no transaction exists for these.
       notSent: {
         agentTokenDecides: agentTokenDecides.status,
