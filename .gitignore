@@ -145,3 +145,6 @@ __pycache__/
 
 # Built dashboard; published to the gh-pages branch
 demo/bloxchain/dashboard/dist/
+
+# Demo footage for the voice-over; uploaded to ETHGlobal, not committed
+video/

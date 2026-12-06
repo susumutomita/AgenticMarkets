@@ -1,6 +1,6 @@
 # Demo video script
 
-Target length: about 3 minutes 35 seconds. The limits are 2 to 4 minutes, at least 720p, the participant's own voice, no music, no speed-up, and no phone recording. Cut waiting time in editing instead of speeding up.
+Target length: about 3 minutes 40 seconds. The footage is recorded already (`make` is not needed): play it and read each section while its scene is on screen. The limits are 2 to 4 minutes, at least 720p, the participant's own voice, no music, no speed-up, and no phone recording. Cut waiting time in editing instead of speeding up.
 
 What to have open before recording:
 
@@ -47,16 +47,18 @@ Show: the "Sent to be refused" row in the Evidence table, then that transaction 
 
 > What if someone bypasses the service? Here the agent signs a 500 DUSD payment to settle in one step, and the relay sends it straight to the account. The account reverts it: NoPermission. No role is allowed to skip the hold, so the transaction failed on chain. Payments to merchants that are not on the list fail too, whatever the amount. Budget refuses them inside the account, and the account records the payment as failed with UnknownMerchant.
 
-## 7. The live dashboard and what the chain enforces (3:05 to 3:35)
+## 7. The live dashboard and what the chain enforces (3:05 to 3:40)
 
 Show: the live dashboard. Enter 500 in the checker and press Check (HELD FOR A HUMAN), then choose "An unlisted address" (REJECTED ON CHAIN). Scroll to the transaction list.
 
 > This dashboard reads the account on Base Sepolia live. Ask it about a 500 DUSD payment: it would be held for a human. To an unlisted merchant: rejected on chain. And every transaction above is checked against the chain when the page loads. The agent can pay on its own, but only inside rules the chain enforces, and a human decides anything bigger. Everything here is on Base Sepolia, and the README links every transaction. Thanks for watching.
 
-## Recording on macOS
+## Recording the voice-over on macOS
 
-1. Press Shift+Command+5, choose "Record Entire Screen" or a window, and set Options > Microphone to your microphone.
-2. Set the browser window to at least 1280 by 720 pixels. A full HD display recorded in full is enough.
-3. Record each section in one or several takes; cut pauses in QuickTime (Edit > Trim) or iMovie. Do not speed up.
-4. Export at 1080p or 720p (QuickTime: File > Export As > 1080p).
-5. Check the length is between 2 and 4 minutes before uploading.
+The footage (`video/demo-footage.mp4`, not committed) was recorded from the real pages: the slides, Base Sepolia explorer pages of this run, the run output, and the live dashboard. Only the voice is missing, and it must be the participant's own.
+
+1. Open iMovie, create a new movie, and drag `video/demo-footage.mp4` onto the timeline.
+2. Click the microphone button under the viewer (Record Voiceover), choose your microphone, and press the red button.
+3. Read the sections above as the scenes play. If a take goes wrong, delete the voiceover clip and record it again.
+4. File > Share > File, resolution 1080p or 720p. The result is 3 minutes 40 seconds, within the 2 to 4 minute limit.
+5. Upload it on the ETHGlobal dashboard (Project > Video).
