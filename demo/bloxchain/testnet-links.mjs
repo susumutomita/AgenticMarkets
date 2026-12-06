@@ -1,6 +1,6 @@
 // The README's evidence table, generated from a deployment record (Plan.md task 8), so that no
-// link is copied by hand. It reads the record only: no network and no keys. Only a finished setup
-// and its latest finished run are shown.
+// link is copied by hand. It reads the record only: no network and no keys. Only a finished setup,
+// its latest finished payment run and its latest finished refusal are shown.
 
 const SETUP_STEPS = {
   mint: 'Mint the governed account from the official `BasicFactory`',
@@ -33,6 +33,15 @@ const RUN_STEPS = {
     'Rejected on chain: 500 DUSD to an unlisted merchant, not held for approval',
 };
 
+const REFUSALS = {
+  agentSkipsHold:
+    'The agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold',
+};
+
+/** The latest entry that finished; a stopped run or refusal is never shown. */
+const finished = (entries) =>
+  entries.filter(({ complete }) => complete === true).at(-1);
+
 const short = (hash) => `${hash.slice(0, 10)}…${hash.slice(-4)}`;
 
 /** Markdown for the README from a deployment record, or an explanation of what is missing. */
@@ -56,23 +65,36 @@ export function markdownEvidence(record) {
       ({ step, tx: hash }) => `| ${SETUP_STEPS[step] ?? step} | ${tx(hash)} |`
     ),
   ];
-  const run = record.runs.filter(({ complete }) => complete === true).at(-1);
-  if (!run) {
+  const run = finished(record.runs);
+  if (run) {
+    lines.push(
+      '',
+      `Payment run at ${run.at}:`,
+      '',
+      '| Payment | Recorded by the account | Transaction |',
+      '| --- | --- | --- |',
+      ...Object.entries(run.sent).map(
+        ([step, hash]) =>
+          `| ${RUN_STEPS[step] ?? step} | ${run.recorded?.[step] ?? 'see the transaction'} | ${tx(hash)} |`
+      ),
+      '',
+      `The wallet service refused these before sending, so no transaction exists: an approval relayed with the agent’s token (HTTP ${run.notSent.agentTokenDecides}), and an approval signed by the agent (\`${run.notSent.agentSignedApproval}\`).`
+    );
+  } else {
     lines.push('', 'No finished payment run is recorded yet.');
-    return `${lines.join('\n')}\n`;
   }
-  lines.push(
-    '',
-    `Payment run at ${run.at}:`,
-    '',
-    '| Payment | Recorded by the account | Transaction |',
-    '| --- | --- | --- |',
-    ...Object.entries(run.sent).map(
-      ([step, hash]) =>
-        `| ${RUN_STEPS[step] ?? step} | ${run.recorded?.[step] ?? 'see the transaction'} | ${tx(hash)} |`
-    ),
-    '',
-    `Refused before sending, so no transaction exists: an approval relayed with the agent’s token (HTTP ${run.notSent.agentTokenDecides}), and an approval signed by the agent (\`${run.notSent.agentSignedApproval}\`).`
-  );
+  const refusal = finished(record.refusals ?? []);
+  if (refusal) {
+    lines.push(
+      '',
+      'Sent to be refused:',
+      '',
+      '| Request | Result | Transaction |',
+      '| --- | --- | --- |',
+      `| ${REFUSALS[refusal.step] ?? refusal.step} | ${refusal.result} | ${tx(refusal.tx)} |`,
+      '',
+      'The wallet service never sends this request. The script signs it with the agent’s key and sends it with the relay’s key straight to the account, as a bypassed wallet service could. The account reverts the whole transaction, so it is mined with a failed status and leaves no record on the account. The error name comes from simulating the same call before sending.'
+    );
+  }
   return `${lines.join('\n')}\n`;
 }

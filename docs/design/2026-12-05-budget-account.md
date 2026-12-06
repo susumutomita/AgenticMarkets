@@ -109,8 +109,9 @@ A を選びました。B では、失敗が分かっている支払いにも中�
 | ファイル | 役割 |
 | --- | --- |
 | `demo/bloxchain/testnet-config.mjs` | 環境変数の読み取り、送り先の制限 |
-| `demo/bloxchain/testnet-budget.mjs` | 送る前の確認、口座の作成、3 通りの結果の実行、記録 |
-| `demo/bloxchain/budget-testnet.mjs` | 持ち主が実行するコマンド (`make budget_testnet_setup`、`make budget_testnet_run`) |
+| `demo/bloxchain/testnet-budget.mjs` | 送る前の確認、口座の作成、3 通りの結果の実行、拒否の依頼、記録 |
+| `demo/bloxchain/budget-testnet.mjs` | 持ち主が実行するコマンド (`make budget_testnet_setup`、`make budget_testnet_run`、`make budget_testnet_refuse`、`make budget_testnet_links`) |
+| `demo/bloxchain/testnet-links.mjs` | 記録から README の証拠の表を作る |
 | `demo/bloxchain/run-budget-fork.mjs` | Base Sepolia を複製したローカルの Anvil での確認 (`make budget_fork`) |
 | `demo/bloxchain/wallet-outcomes.mjs` | 3 通りの結果を HTTP 経由で通す手順。ローカルとテストネットで共有する |
 
@@ -139,7 +140,21 @@ Sepolia は外しました。フォークでは最後まで通りましたが、
 
 支払いの実行では、上限内の支払いを 10 DUSD にしました。期間の上限は 1 日 150 DUSD なので、同じ日に何度か流し直せます。注文番号には実行の時刻を入れ、2 回目の実行が `OrderAlreadySettled` にならないようにしました。`DemoToken` の発行量は 100 万 DUSD です。
 
-口座が送信の前に拒否した 2 件は、トランザクションがありません。エージェントのトークンでの決定 (403) と、エージェントが署名した承認 (`SignerNotAuthorized`) です。記録では `notSent` に分け、チェイン上の証拠とは書きません。
+口座が送信の前に拒否した 2 件は、トランザクションがありません。エージェントのトークンでの決定 (403) と、エージェントが署名した承認 (`SignerNotAuthorized`) です。記録では `notSent` に分け、チェイン上の証拠とは書きません。拒否される依頼をチェイン上に残す手順は、次の節に分けました。
+
+### わざと送る拒否の依頼
+
+口座が送信の前に拒否する依頼は、ウォレットサービスが送らないので、エクスプローラーに失敗の送信が残りません。`Budget` が拒否した支払いも、外側の送信は成功します。賞は、拒否された操作をチェイン上で見せることを求めています。そこで、口座が拒否する依頼を 1 件、別の手順 (`make budget_testnet_refuse`) でわざと送ります (2026-12-06)。
+
+- 送る依頼は、エージェントの署名だけで 500 DUSD の `payLarge` をその場で決済しようとするものである。中継の鍵で、ウォレットサービスを通さずに口座へ直接送る。サービスが迂回されても、口座が保留を飛ばさせないことを示す。
+- 送る前に同じ呼び出しを試し、口座が `NoPermission` で拒否することを確かめる。通ってしまう場合や、別のエラー名が返る場合は送らない。
+- 口座は送信全体を revert する。ブロックには失敗の状態で入り、口座の記録は残らない。エラー名は、送る前に試した結果から取る。エクスプローラーがエラー名を表示するかは確かめていない。
+- 送信は、すべての項目を埋めて署名し、`eth_sendRawTransaction` で送る。viem 2.58.10 は、手数料が埋まっていないと `eth_fillTransaction` を試し、そこで revert のエラーが返ると送らずに止まる。公開の RPC がこのメソッドに応じるかは確かめていないので、この経路を通さない。
+- 記録では、支払いの実行 (`runs`) と分けて `refusals` に残す。README の表も、列の名前を「口座の記録」ではなく「結果」にする。ハッシュは、受領を待つ前に記録する。
+
+支払いの実行と手順を分けたのは、Base Sepolia が revert する送信をブロックに入れるか、確かめきれていないためです。2026-12-06 に公開の RPC で直近の 400 ブロック (25 ブロックおき) を読むと、2,062 件の送信のうち 2 件が失敗の状態で入っていました。失敗の送信が入ることはあります。一方で、Base の Flashblocks の告知 (2025 年 2 月) には、失敗する送信を除く仕組み (revert protection) の記述があります。ふつうの送信にも効くかは、読んだ資料には書かれていませんでした。
+
+送信がブロックに入らないと、中継の次の nonce を押さえたままになり、中継のあとの送信が進みません。支払いの実行のあとに別の手順で送るので、作成と支払いの記録は先に揃います。3 分待っても入らなければ、この手順は失敗し、記録にはハッシュと `complete: false` が残ります。表には載りません。
 
 リンクは、トランザクションが確定するたびに表示します。途中で失敗した場合も、それまでに送った分は記録に残します。作成の途中で止まった記録には `complete: false` が付き、支払いの実行はその記録を使いません。支払いの実行が止まった場合も、送った分を `runs` に残します。
 
@@ -162,6 +177,7 @@ Base Sepolia の公開 RPC (`sepolia.base.org`) は、`eth_getLogs` を 200 ブ�
 | 設定 2 から 5 (役割) | 中継 | 1 件あたり 1,219,436 から 2,207,483 |
 | allowance | 中継 | 474,275 |
 | 支払いの実行 9 件 | 中継 | 合計 3,340,732 |
+| 拒否の依頼 1 件 (revert) | 中継 | 64,576 |
 
 設定 1 には、送るときのガスの上限を 350 万にしてあります。使ったのは 294 万なので、余裕は大きくありません。
 
@@ -183,8 +199,10 @@ make budget_testnet_setup
 
 4. 表示された残高と必要額を見てから、`BUDGET_SEND=1 make budget_testnet_setup` で送る。記録が `demo/bloxchain/deployments/base-sepolia.json` にできる。
 5. エージェントと承認役の鍵を同じように読み込み (`BUDGET_AGENT_KEY`、`BUDGET_APPROVER_KEY`)、`make budget_testnet_run` で確認してから、`BUDGET_SEND=1 make budget_testnet_run` で送る。
-6. `unset BUDGET_OWNER_KEY BUDGET_RELAY_KEY BUDGET_AGENT_KEY BUDGET_APPROVER_KEY` で鍵を消す。記録には鍵がないので、リポジトリに入れてよい。
-7. 途中で止まった場合は、表示されたリンクと記録のファイルを残す。記録を別の名前に移してから、作成をやり直す。
+6. 支払いの実行が終わってから、`make budget_testnet_refuse` で確認し、`BUDGET_SEND=1 make budget_testnet_refuse` で拒否の依頼を 1 件送る。使う鍵は中継とエージェントの鍵である。3 分たってもブロックに入らない場合は、中継の nonce が押さえられている。同じ nonce で手数料を上げた 0 ETH の送信に置き換えてから、次を送る。
+7. `make budget_testnet_links` の出力を、README の「Base Sepolia」の節に貼る。
+8. `unset BUDGET_OWNER_KEY BUDGET_RELAY_KEY BUDGET_AGENT_KEY BUDGET_APPROVER_KEY` で鍵を消す。記録には鍵がないので、リポジトリに入れてよい。
+9. 作成が途中で止まった場合は、表示されたリンクと記録のファイルを残す。記録を別の名前に移してから、作成をやり直す。支払いの実行と拒否の依頼は、同じ記録のまま流し直せる。
 
 ## 検証
 
@@ -193,8 +211,10 @@ make budget_testnet_setup
 - `node --test demo/bloxchain/wallet-service.test.mjs`。チェインを test double にして、経路、認証、入力の検査、エラーの返し方を確かめる。`wallet-service.mjs` のすべての行と分岐を通る。
 - ローカルの Anvil で `make wallet_local`。HTTP 経由で 3 通りの結果を通す。
 - `node --test demo/bloxchain/testnet-config.test.mjs`。送り先の制限、`BUDGET_SEND` の扱い、鍵とアドレスの検査を確かめる。
+- `node --test demo/bloxchain/testnet-links.test.mjs`。記録から作る表が、終わった作成、最後に終わった支払いの実行、最後に終わった拒否の依頼だけを使うことを確かめる。
 - Base Sepolia を複製したローカルの Anvil で `make budget_fork`。公式のコントラクトで、口座の作成から 3 通りの結果までを通す。次のことも確かめる。
   - 資金がないときに送らない。記録の上書きと、鍵の取り違えを拒む。
   - 途中で止まった作成と実行が、送った分を記録に残す。止まった作成の記録を、支払いの実行が使わない。
   - レシートを 3 ブロックずつに分けて読んでも、結果が同じになる。
-  - 持ち主が使うコマンドを `BUDGET_SEND=1` で通し、出力に鍵が出ない。
+  - 拒否の依頼が、`NoPermission` で revert した中継の送信としてブロックに入り、店の残高が変わらない。送ってすぐ止めた依頼は、ハッシュを残し、表には載らない。
+  - 持ち主が使うコマンドを `BUDGET_SEND=1` で通し、出力に鍵が出ない。表に拒否の依頼の行が出る。

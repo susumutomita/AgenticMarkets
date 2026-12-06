@@ -20,7 +20,7 @@ import {
   roleConfigBatchExecutionParams,
   TxAction,
 } from '@bloxchain/sdk';
-import { recoverAddress } from 'viem';
+import { encodeFunctionData, recoverAddress } from 'viem';
 import { mined } from './governed.mjs';
 
 export const SEND_GAS = 1_500_000n;
@@ -45,22 +45,54 @@ export function innerOutcome(receipt, account, errorAbi) {
   };
 }
 
-/** An outer revert: name it from eth_call, then prove it on chain with a mined reverted tx. */
-export async function onChainRevert(client, wallet, call, errorAbi) {
-  const request = { ...call, abi: [...call.abi, ...errorAbi], gas: SEND_GAS };
+/**
+ * An outer revert: name it from eth_call, then prove it on chain with a mined reverted tx.
+ * Nothing is sent if the call would succeed, or if `expect` is given and the simulation names
+ * another error. The transaction is signed with every field filled and sent raw, so no RPC
+ * method that simulates first (eth_estimateGas, eth_fillTransaction) can refuse it on the way.
+ * `onSent` hears the hash before the receipt wait, which `timeout` (ms) bounds.
+ */
+export async function onChainRevert(
+  client,
+  wallet,
+  call,
+  errorAbi,
+  { expect, timeout = 30_000, onSent = () => undefined } = {}
+) {
+  const abi = [...call.abi, ...errorAbi];
   let explained;
   try {
-    await client.simulateContract({ ...request, account: wallet.account });
+    await client.simulateContract({
+      ...call,
+      abi,
+      gas: SEND_GAS,
+      account: wallet.account,
+    });
   } catch (error) {
     explained = explainError(error, { abi: errorAbi });
   }
   assert.ok(explained, `${call.functionName} unexpectedly succeeded`);
   assert.equal(explained.kind, 'revert', explained.message);
-  const hash = await wallet.writeContract(request);
-  const receipt = await client.waitForTransactionReceipt({
-    hash,
-    timeout: 30_000,
+  if (expect !== undefined) assert.equal(explained.errorName, expect);
+  const { address } = wallet.account;
+  const fees = await client.estimateFeesPerGas();
+  const serializedTransaction = await wallet.account.signTransaction({
+    type: 'eip1559',
+    chainId: await client.getChainId(),
+    nonce: await client.getTransactionCount({ address, blockTag: 'pending' }),
+    to: call.address,
+    data: encodeFunctionData({
+      abi,
+      functionName: call.functionName,
+      args: call.args,
+    }),
+    gas: SEND_GAS,
+    maxFeePerGas: fees.maxFeePerGas,
+    maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
   });
+  const hash = await client.sendRawTransaction({ serializedTransaction });
+  onSent(hash);
+  const receipt = await client.waitForTransactionReceipt({ hash, timeout });
   assert.equal(receipt.status, 'reverted');
   return { error: explained.errorName, args: explained.args, tx: hash };
 }

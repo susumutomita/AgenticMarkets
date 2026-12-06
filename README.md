@@ -66,12 +66,13 @@ The demo rules are 100 DUSD per payment and 150 DUSD per day. They are fixed whe
 
 - **Refused by `Budget`** (`UnknownMerchant`, `OverCap`, `OverPeriodCap`, `OrderAlreadySettled`). The outer transaction succeeds, because the account accepted the request, and the account records the inner call as FAILED. The result is in the account's logs: `TransactionEvent` carries the status and `TxExecutionResult` carries the revert data. The scripts decode both and print, for example, `FAILED (UnknownMerchant)`.
 - **Refused by the account** (wrong signer, missing permission, target not whitelisted). The call reverts. The wallet service simulates each payment and each hold decision before sending it, and does not send one that would revert, so no transaction exists. The scripts report these as not sent.
+- **Sent to be refused.** To put one such refusal on chain, `make budget_testnet_refuse` sends a request the wallet service never sends: the agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold, and the relay sends it straight to the account, as a bypassed wallet service could. The account reverts the whole transaction (`NoPermission`), so it is mined with a failed status and leaves no record on the account. The script checks the error by simulation first and sends nothing if the call would pass or fail for another reason.
 
 ## Evidence
 
 ### Base Sepolia
 
-**Not run yet.** After the owner's run, `make budget_testnet_links` prints the table for this section from `demo/bloxchain/deployments/base-sepolia.json`: the account, `Budget` and `DemoToken` addresses, every setup transaction, and each payment with the status the account recorded.
+**Not run yet.** After the owner's run, `make budget_testnet_links` prints the table for this section from `demo/bloxchain/deployments/base-sepolia.json`: the account, `Budget` and `DemoToken` addresses, every setup transaction, each payment with the status the account recorded, and the request sent to be refused.
 
 ### Local and fork checks
 
@@ -80,7 +81,7 @@ The demo rules are 100 DUSD per payment and 150 DUSD per day. They are fixed whe
 | `cd contracts && forge test` | `Budget` and `DemoToken`; `forge coverage` reports every line and branch covered |
 | `make budget_local` | The three outcomes and the account-level refusals, on local Anvil |
 | `make wallet_local` | The three outcomes through the wallet service's HTTP API, on local Anvil |
-| `make budget_fork` | The Base Sepolia scripts against an Anvil fork of Base Sepolia, with the official contracts; also stopped runs, key mix-ups and that no key reaches the output |
+| `make budget_fork` | The Base Sepolia scripts against an Anvil fork of Base Sepolia, with the official contracts, including the request sent to be refused; also stopped runs, key mix-ups and that no key reaches the output |
 | `make demo_test` | Unit tests of the wallet service and the testnet scripts |
 
 Nothing in these checks is sent to a public network.
@@ -142,6 +143,12 @@ BUDGET_SEND=1 make budget_testnet_setup
 read -rs BUDGET_AGENT_KEY && export BUDGET_AGENT_KEY
 read -rs BUDGET_APPROVER_KEY && export BUDGET_APPROVER_KEY
 BUDGET_SEND=1 make budget_testnet_run
+```
+
+After the payments, send the request that the account refuses. It runs last on purpose: whether Base Sepolia mines a transaction that reverts is not proven, and one that is never mined holds the relay's next nonce until it is replaced.
+
+```bash
+BUDGET_SEND=1 make budget_testnet_refuse
 ```
 
 ```bash

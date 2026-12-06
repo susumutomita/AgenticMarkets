@@ -13,7 +13,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPublicClient, formatEther, http, parseEther } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { runBudgetTestnet, setupBudgetTestnet } from './testnet-budget.mjs';
+import { tokenCode } from './budget.mjs';
+import {
+  refuseBudgetTestnet,
+  runBudgetTestnet,
+  setupBudgetTestnet,
+} from './testnet-budget.mjs';
 import { officialTestnet, testnetConfigFromEnv } from './testnet-config.mjs';
 
 const NETWORK = 'base-sepolia';
@@ -148,10 +153,51 @@ export async function runBudgetFork({ port = 8545 } = {}) {
     /BUDGET_RELAY_KEY is for/
   );
 
+  // The request sent to be refused: the agent signs a payLarge to skip the hold. Without
+  // BUDGET_SEND nothing is sent; one stopped right after sending keeps its hash, unfinished.
+  const merchantBalance = () =>
+    client.readContract({
+      address: setup.record.token,
+      abi: tokenCode.abi,
+      functionName: 'balanceOf',
+      args: [addressOf('merchant')],
+    });
+  const merchantBefore = await merchantBalance();
+  const dryRefuse = await refuseBudgetTestnet(config(env, 'refuse'));
+  assert.equal(dryRefuse.sent, false);
+  await assert.rejects(
+    refuseBudgetTestnet(config(send, 'refuse'), { log: failingLog([], 1) }),
+    /stopped after 1 lines/
+  );
+  const refused = await refuseBudgetTestnet(config(send, 'refuse'), {
+    log: (line) => lines.push(line),
+  });
+  assert.equal(refused.refusal.result, 'REVERTED (NoPermission)');
+  const refusals = JSON.parse(
+    readFileSync(send.BUDGET_RECORD, 'utf8')
+  ).refusals;
+  assert.deepEqual(
+    refusals.map(({ complete }) => complete),
+    [false, true]
+  );
+  for (const { tx } of refusals) {
+    const receipt = await client.getTransactionReceipt({ hash: tx });
+    assert.equal(receipt.status, 'reverted');
+    assert.equal(receipt.from.toLowerCase(), addressOf('relay').toLowerCase());
+  }
+  assert.equal(await merchantBalance(), merchantBefore);
+  // The approver key in the agent's place is refused before connecting.
+  await assert.rejects(
+    refuseBudgetTestnet(
+      config({ ...send, BUDGET_AGENT_KEY: keys.approver }, 'refuse')
+    ),
+    /BUDGET_AGENT_KEY is for/
+  );
+
   // The owner's command itself, with BUDGET_SEND=1, on a new record: it must finish and must
   // print no key.
   const viaCli = { ...process.env, ...send, BUDGET_RECORD: recordPath('cli') };
-  const output = ['setup', 'run', 'links'].map((step) => {
+  const output = ['setup', 'run', 'refuse', 'links'].map((step) => {
     const result = spawnSync(process.execPath, [cli, step], {
       env: viaCli,
       encoding: 'utf8',
@@ -173,8 +219,13 @@ export async function runBudgetFork({ port = 8545 } = {}) {
   );
   assert.match(
     output[2],
+    /agentSkipsHold: REVERTED \(NoPermission\) https:\/\/sepolia\.basescan\.org\/tx\//
+  );
+  assert.match(
+    output[3],
     /\| Rejected on chain: 5 DUSD to an unlisted merchant \| FAILED \(UnknownMerchant\) \|/
   );
+  assert.match(output[3], /skipping the hold \| REVERTED \(NoPermission\) \|/);
 
   // Gas used per sender and per setup step. The ETH paid is at the fork's own fee, not the
   // testnet's: multiply the gas by the testnet's gas price for the real cost.
@@ -187,6 +238,7 @@ export async function runBudgetFork({ port = 8545 } = {}) {
   for (const hash of [
     ...setup.record.setup.map(({ tx }) => tx),
     ...Object.values(run.run.sent),
+    ...refusals.map(({ tx }) => tx),
   ]) {
     const receipt = await gasOf(hash);
     const from = receipt.from.toLowerCase();
@@ -207,6 +259,8 @@ export async function runBudgetFork({ port = 8545 } = {}) {
     setupGas,
     runSent: Object.keys(run.run.sent).length,
     notSent: run.run.notSent,
+    refusal: refused.refusal.result,
+    refusalGas: (await gasOf(refused.refusal.tx)).gasUsed,
     merchantReceived: run.run.merchantReceived,
     spent,
     links: lines,

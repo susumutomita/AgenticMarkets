@@ -4,10 +4,12 @@
 // Usage:
 //   node demo/bloxchain/budget-testnet.mjs setup   mint and configure an account
 //   node demo/bloxchain/budget-testnet.mjs run     the three payment outcomes on that account
+//   node demo/bloxchain/budget-testnet.mjs refuse  one request the account refuses, mined as reverted
 //   node demo/bloxchain/budget-testnet.mjs links   the README's evidence table from the record
 // Needs `forge build` in contracts/. The variables are listed in testnet-config.mjs.
 import { readFileSync } from 'node:fs';
 import {
+  refuseBudgetTestnet,
   runBudgetTestnet,
   setupBudgetTestnet,
   walletServiceEnv,
@@ -33,10 +35,12 @@ async function main(step) {
     );
     return;
   }
-  const result =
-    step === 'setup'
-      ? await setupBudgetTestnet(config, { log: print })
-      : await runBudgetTestnet(config, { log: print });
+  const send = {
+    setup: setupBudgetTestnet,
+    run: runBudgetTestnet,
+    refuse: refuseBudgetTestnet,
+  }[step];
+  const result = await send(config, { log: print });
   show(result.plan);
   if (!result.sent) {
     print('Checked only; nothing was sent. Set BUDGET_SEND=1 to send.');
@@ -48,7 +52,7 @@ async function main(step) {
     for (const line of walletServiceEnv(result.record, config.rpcUrl)) {
       print(line);
     }
-  } else {
+  } else if (step === 'run') {
     print(
       `Not sent, refused before sending: ${JSON.stringify(result.run.notSent)}`
     );
@@ -56,9 +60,9 @@ async function main(step) {
 }
 
 const step = process.argv[2];
-if (!['setup', 'run', 'links'].includes(step)) {
+if (!['setup', 'run', 'refuse', 'links'].includes(step)) {
   console.error(
-    'Usage: node demo/bloxchain/budget-testnet.mjs setup|run|links'
+    'Usage: node demo/bloxchain/budget-testnet.mjs setup|run|refuse|links'
   );
   process.exitCode = 2;
 } else {

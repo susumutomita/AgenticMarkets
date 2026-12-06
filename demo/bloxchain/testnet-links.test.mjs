@@ -90,6 +90,74 @@ describe('README の証拠の表', () => {
     assert.match(text, /No finished payment run is recorded yet/);
   });
 
+  it('わざと送って拒否された依頼を、口座の記録とは別の表に結果とリンクつきで載せる', () => {
+    const text = markdownEvidence(
+      record({
+        refusals: [
+          {
+            at: '2026-12-07T01:00:00.000Z',
+            step: 'agentSkipsHold',
+            complete: true,
+            tx: hash('5'),
+            result: 'REVERTED (NoPermission)',
+          },
+        ],
+      })
+    );
+    assert.match(
+      text,
+      /\| Request \| Result \| Transaction \|\n\| --- \| --- \| --- \|\n\| The agent signs a 500 DUSD `payLarge` to settle in one step, skipping the hold \| REVERTED \(NoPermission\) \| \[0x55555555…5555\]\(https:\/\/sepolia\.basescan\.org\/tx\/0x5{64}\) \|/
+    );
+    assert.match(text, /leaves no record on the account/);
+  });
+
+  it('拒否の依頼がなければ、その表を出さない', () => {
+    assert.doesNotMatch(markdownEvidence(record()), /Sent to be refused/);
+  });
+
+  it('受領を待つ前に止まった拒否の依頼は使わず、最後に終わったものを使う', () => {
+    const done = {
+      at: '2026-12-07T01:00:00.000Z',
+      step: 'agentSkipsHold',
+      complete: true,
+      tx: hash('5'),
+      result: 'REVERTED (NoPermission)',
+    };
+    const stopped = {
+      at: '2026-12-07T02:00:00.000Z',
+      step: 'agentSkipsHold',
+      complete: false,
+      tx: hash('6'),
+      error: 'Timed out while waiting for transaction',
+    };
+    const text = markdownEvidence(record({ refusals: [done, stopped] }));
+    assert.match(text, /0x55555555/);
+    assert.doesNotMatch(text, /0x66666666/);
+    assert.doesNotMatch(
+      markdownEvidence(record({ refusals: [stopped] })),
+      /Sent to be refused/
+    );
+  });
+
+  it('終わった支払いの実行がなくても、終わった拒否の依頼は載せる', () => {
+    const text = markdownEvidence(
+      record({
+        runs: [],
+        refusals: [
+          {
+            at: '2026-12-07T01:00:00.000Z',
+            step: 'agentSkipsHold',
+            complete: true,
+            tx: hash('5'),
+            result: 'REVERTED (NoPermission)',
+          },
+        ],
+      })
+    );
+    assert.match(text, /No finished payment run is recorded yet/);
+    assert.match(text, /REVERTED \(NoPermission\)/);
+  });
+
   it('作成が終わっていない記録からは、何も載せない', () => {
     assert.match(
       markdownEvidence(record({ complete: false })),

@@ -9,7 +9,7 @@ import {
 import { configBatchMeta, onChainRevert } from './account-kit.mjs';
 import {
   agentPay,
-  agentPaymentMeta,
+  agentSkipsHold,
   budgetCode,
   budgetContext,
   configureBudgetAccount,
@@ -90,24 +90,9 @@ export async function runBudgetLocal({ port = 8545 } = {}) {
   assert.equal(await balanceOf(merchant), usd('140'));
 
   // Nor can the agent's signature skip the hold for a large payment.
-  const skipHold = await onChainRevert(
-    client,
-    ctx.relay,
-    {
-      address: ctx.account,
-      abi: ctx.guard.abi,
-      functionName: 'requestAndApproveExecution',
-      args: [
-        await agentPaymentMeta(
-          ctx,
-          payment('500', 'order-skip-hold'),
-          selectors.payLarge
-        ),
-      ],
-    },
-    ctx.errorAbi
-  );
+  const skipHold = await agentSkipsHold(ctx, payment('500', 'order-skip-hold'));
   assert.equal(skipHold.error, 'NoPermission');
+  assert.equal(await balanceOf(merchant), usd('140'));
 
   // Outcome 2: an over-cap payment is held; the approver approves one and cancels another.
   const held = await requestHold(ctx, payment('500', 'order-large-1'));

@@ -1,8 +1,9 @@
 // The budget account on a public testnet (Plan.md task 8): `setupBudgetTestnet` mints an account
 // from the official Bloxchain factory and configures it; `runBudgetTestnet` sends the three payment
-// outcomes through the wallet service. Both check everything they can before sending, and send
-// nothing unless config.send is true. The deployment record holds addresses and transaction
-// hashes only, never a key.
+// outcomes through the wallet service; `refuseBudgetTestnet` sends one request the account
+// refuses, so that a reverted transaction exists. Each checks everything it can before sending,
+// and sends nothing unless config.send is true. The deployment record holds addresses and
+// transaction hashes only, never a key.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -15,10 +16,12 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { SEND_GAS } from './account-kit.mjs';
 import {
+  agentSkipsHold,
   budgetContext,
   configureBudgetAccount,
   DEMO_RULES,
   deployBudget,
+  orderIdFrom,
   readBudget,
   SETUP_RELAY_GAS,
   usd,
@@ -234,10 +237,10 @@ export async function setupBudgetTestnet(
 }
 
 /**
- * The three outcomes through the wallet service, on the account in the deployment record.
- * Without config.send it only checks and returns the plan.
+ * The finished deployment record for this network, after checking that each key given matches
+ * the role the record names. `keys` maps a role to its private key.
  */
-export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
+function finishedDeployment(config, keys) {
   const { network } = config;
   if (!existsSync(config.recordPath)) {
     throw new Error(
@@ -255,18 +258,30 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
       `The setup recorded in ${config.recordPath} did not finish. Move it away and set up again.`
     );
   }
-  const keys = {
-    relay: privateKeyToAccount(config.relayKey).address,
-    agent: privateKeyToAccount(config.agentKey).address,
-    approver: privateKeyToAccount(config.approverKey).address,
-  };
-  for (const [role, address] of Object.entries(keys)) {
+  const addresses = {};
+  for (const [role, key] of Object.entries(keys)) {
+    const { address } = privateKeyToAccount(key);
     if (address.toLowerCase() !== deployment.roles[role].toLowerCase()) {
       throw new Error(
         `BUDGET_${role.toUpperCase()}_KEY is for ${address}, but the account's ${role} is ${deployment.roles[role]}`
       );
     }
+    addresses[role] = address;
   }
+  return { deployment, addresses };
+}
+
+/**
+ * The three outcomes through the wallet service, on the account in the deployment record.
+ * Without config.send it only checks and returns the plan.
+ */
+export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
+  const { network } = config;
+  const { deployment, addresses: keys } = finishedDeployment(config, {
+    relay: config.relayKey,
+    agent: config.agentKey,
+    approver: config.approverKey,
+  });
   const { chain, client } = await connectTestnet(config);
   const ctx = budgetContext({
     client,
@@ -347,6 +362,88 @@ export async function runBudgetTestnet(config, { log = () => undefined } = {}) {
     }
   }
   return { sent: true, plan, run };
+}
+
+const REFUSAL = {
+  step: 'agentSkipsHold',
+  request:
+    'The agent signs a 500 DUSD payLarge to settle in one step; the relay sends it straight to the account',
+  expected: 'The account reverts it with NoPermission',
+};
+
+/**
+ * One request that the account refuses, sent on purpose so that a failed transaction exists on
+ * the explorer: the agent signs a 500 DUSD payLarge to settle in one step, skipping the hold, and
+ * the relay sends it straight to the account (agentSkipsHold). The wallet service never sends
+ * this request. It is a step of its own, after the payment run, because whether Base Sepolia
+ * mines a transaction that reverts is not proven; if it is never mined, it holds the relay's
+ * next nonce, and only this step's record is left unfinished. Without config.send it only checks.
+ */
+export async function refuseBudgetTestnet(
+  config,
+  { log = () => undefined } = {}
+) {
+  const { network } = config;
+  const { deployment, addresses } = finishedDeployment(config, {
+    relay: config.relayKey,
+    agent: config.agentKey,
+  });
+  const { chain, client, wallet } = await connectTestnet(config);
+  const funding = await fundingCheck(client, [
+    { role: 'relay', address: addresses.relay, gas: SEND_GAS },
+  ]);
+  const plan = {
+    network: network.name,
+    account: deployment.account,
+    request: REFUSAL.request,
+    expected: REFUSAL.expected,
+    funding: funding.rows,
+  };
+  if (!config.send) return { sent: false, plan };
+  refuseUnfunded(funding);
+
+  const ctx = budgetContext({
+    client,
+    chain,
+    relay: wallet(config.relayKey),
+    account: deployment.account,
+    budget: deployment.budget,
+    token: deployment.token,
+    signers: { agent: privateKeyToAccount(config.agentKey) },
+    receiptTimeout: RECEIPT_TIMEOUT,
+  });
+  const at = new Date().toISOString();
+  const refusal = { at, step: REFUSAL.step, complete: false };
+  deployment.refusals ??= [];
+  deployment.refusals.push(refusal);
+  try {
+    const refused = await agentSkipsHold(
+      ctx,
+      {
+        merchant: deployment.merchant,
+        amount: usd('500'),
+        orderId: orderIdFrom(`testnet-${at}-skip-hold`),
+      },
+      {
+        onSent: (tx) => {
+          refusal.tx = tx;
+          log(`${REFUSAL.step}: sent ${txLink(network, tx)}`);
+        },
+      }
+    );
+    Object.assign(refusal, {
+      complete: true,
+      result: `REVERTED (${refused.error})`,
+    });
+    log(`${REFUSAL.step}: ${refusal.result} ${txLink(network, refusal.tx)}`);
+  } catch (error) {
+    refusal.error = error.shortMessage ?? error.message;
+    throw error;
+  } finally {
+    // A sent request is recorded, mined or not: its hash is the only way to find it.
+    if (refusal.tx) record.write(config.recordPath, deployment, 'w');
+  }
+  return { sent: true, plan, refusal };
 }
 
 /** The non-secret wallet service settings for a deployment record. */

@@ -39,6 +39,7 @@ import {
   grant,
   innerOutcome,
   metaSigner,
+  onChainRevert,
   ownerBatch,
   SEND_GAS,
 } from './account-kit.mjs';
@@ -494,6 +495,28 @@ export function agentPaymentMeta(ctx, payment, selector = selectors.pay) {
 /** A payment the agent signs alone. Budget enforces the merchant list and both caps. */
 export async function agentPay(ctx, payment) {
   return relaySigned(ctx, await agentPaymentMeta(ctx, payment));
+}
+
+/**
+ * The agent signs a payLarge to settle in one step, skipping the hold, and the relay sends it
+ * straight to the account, as a bypassed or broken wallet service could. The account refuses it
+ * (NoPermission) and the transaction is mined as reverted. Nothing is sent unless the simulation
+ * names that refusal. `onSent` hears the hash before the receipt wait.
+ */
+export async function agentSkipsHold(ctx, payment, { onSent } = {}) {
+  requireSigner(ctx, 'agent');
+  return onChainRevert(
+    ctx.client,
+    ctx.relay,
+    {
+      address: ctx.account,
+      abi: ctx.guard.abi,
+      functionName: 'requestAndApproveExecution',
+      args: [await agentPaymentMeta(ctx, payment, selectors.payLarge)],
+    },
+    ctx.errorAbi,
+    { expect: 'NoPermission', timeout: ctx.receiptTimeout, onSent }
+  );
 }
 
 /** Holds a payment above the caps as a payLarge request; the relay key sends it. */

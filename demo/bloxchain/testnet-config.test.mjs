@@ -154,6 +154,21 @@ describe('支払いの実行の設定', () => {
     );
   });
 
+  it('拒否の依頼を送る手順は、中継とエージェントの鍵だけを読む', () => {
+    const config = testnetConfigFromEnv(
+      without(runEnv, 'BUDGET_APPROVER_KEY'),
+      'refuse'
+    );
+    assert.equal(config.relayKey, KEY('2'));
+    assert.equal(config.agentKey, KEY('3'));
+    assert.equal(config.approverKey, undefined);
+    assert.equal(config.send, false);
+    assert.throws(
+      () => testnetConfigFromEnv(without(runEnv, 'BUDGET_AGENT_KEY'), 'refuse'),
+      /BUDGET_AGENT_KEY is not set/
+    );
+  });
+
   it('記録から表を作る手順は、鍵を求めない', () => {
     const config = testnetConfigFromEnv(
       { BUDGET_NETWORK: 'base-sepolia' },

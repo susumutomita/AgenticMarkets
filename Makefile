@@ -124,7 +124,7 @@ demo_test:
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run budget_testnet_links
+.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run budget_testnet_refuse budget_testnet_links
 demo_governed:
 	node demo/server.mjs --governed
 
@@ -158,6 +158,11 @@ budget_testnet_setup:
 # 公開テストネットの口座で、3 通りの結果を送る。budget_testnet_setup の記録を読む。既定では確認だけである。
 budget_testnet_run:
 	node demo/bloxchain/budget-testnet.mjs run
+
+# 口座が拒否する依頼 (エージェントの署名だけで保留を飛ばす 500 DUSD の payLarge) を 1 件、わざと送る。
+# エクスプローラーに失敗の送信を残すためである。budget_testnet_run のあとに実行する。既定では確認だけである。
+budget_testnet_refuse:
+	node demo/bloxchain/budget-testnet.mjs refuse
 
 # 公開テストネットの記録から、README に載せる証拠の表 (Markdown) を出す。ネットワークにも鍵にも触れない。
 budget_testnet_links:
