@@ -234,7 +234,7 @@ Agent wallets with spending rules already exist. Coinbase's CDP Policies check v
 ## Keys and safety
 
 - In the OpenBot run, the wallet service and the approval Bot ran in one process on the same Mac as OpenBot, with throwaway testnet keys. The agent was given only the URL and the API token, but OpenBot's agents run as the same OS user and could in principle read that process's keys. Even with them, the account's rules would still limit it: `pay` to the listed merchant within the caps. For real funds, run the service and the Bot under another user or machine.
-- During the recorded OpenBot run the approval page had no secret yet, so the agent could in principle have approved through it; the one approval in the run was the participant's. The page now requires the secret in its URL, a cookie and a same-origin form.
+- During the recorded OpenBot run the approval page had no secret yet, so the agent could in principle have approved through it; the one approval in the run was the participant's. The page now requires the secret in its URL, the same secret kept by the browser, and a same-origin form.
 
 - Keys stay out of the repository and the logs. The scripts read them from the environment and print addresses only.
 - The agent holds only an API token. The approver key is meant for the Bot, and the owner key stays with the owner.
