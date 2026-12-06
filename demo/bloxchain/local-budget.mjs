@@ -1,34 +1,19 @@
 // A budget account on a local Anvil chain only: generated keys, the upstream Bloxchain contracts,
 // a cloned account, a DemoToken supply held by the account, and a Budget. Shared by the local runners.
 import assert from 'node:assert/strict';
-import { BasicFactory } from '@bloxchain/sdk';
-import {
-  createPublicClient,
-  createWalletClient,
-  parseEther,
-  parseEventLogs,
-  parseUnits,
-} from 'viem';
+import { createPublicClient, createWalletClient, parseEther } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
-  budgetCode,
   budgetContext,
   configureBudgetAccount,
-  tokenCode,
+  DEMO_RULES,
+  deployBudget,
+  usd,
 } from './budget.mjs';
-import {
-  artifact,
-  deploy,
-  fundedFixture,
-  mined,
-  upstreamFixture,
-} from './governed.mjs';
+import { fundedFixture, upstreamFixture } from './governed.mjs';
 
-export const ONE_DAY = 86_400n;
-export const usd = (value) => parseUnits(value, 6);
+export { ONE_DAY, usd } from './budget.mjs';
 export const SUPPLY = usd('1000');
-const CAP = usd('100');
-const PERIOD_CAP = usd('150');
 
 export async function localChain(port) {
   const { chain, transport } = fundedFixture(port);
@@ -72,43 +57,23 @@ export async function localChain(port) {
 export async function deployBudgetAccount({ chain, client, keys, wallet }) {
   const ownerWallet = wallet(keys.owner);
   const addresses = await upstreamFixture(client, ownerWallet);
-  const factory = new BasicFactory(
+  const deployed = await deployBudget({
     client,
+    chain,
     ownerWallet,
-    addresses.factory,
-    chain
-  );
-  const clone = await factory.cloneBlox(
-    {
-      initialOwner: keys.owner.address,
-      broadcaster: keys.relay.address,
-      recovery: keys.recovery.address,
-      timeLockPeriodSec: ONE_DAY,
-    },
-    { from: keys.owner.address }
-  );
-  const [event] = parseEventLogs({
-    abi: artifact('BasicFactory').abi,
-    eventName: 'BloxCloned',
-    logs: (await mined(client, clone.hash)).logs,
+    factory: addresses.factory,
+    relay: keys.relay.address,
+    recovery: keys.recovery.address,
+    merchants: [keys.merchant.address],
+    supply: SUPPLY,
+    rules: DEMO_RULES,
   });
-  const account = event?.args.clone;
-  assert.ok(account, 'Factory mint did not emit a clone');
-  const token = await deploy(
-    client,
-    ownerWallet,
-    tokenCode.abi,
-    tokenCode.bytecode.object,
-    [account, SUPPLY]
-  );
-  const budget = await deploy(
-    client,
-    ownerWallet,
-    budgetCode.abi,
-    budgetCode.bytecode.object,
-    [account, token, CAP, PERIOD_CAP, ONE_DAY, [keys.merchant.address]]
-  );
-  return { addresses, account, token, budget };
+  return {
+    addresses,
+    account: deployed.account,
+    token: deployed.token,
+    budget: deployed.budget,
+  };
 }
 
 /** A local account with Budget, configured by the owner's signature. */

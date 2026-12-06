@@ -177,7 +177,7 @@ export async function ownerBatch(ctx, kind, actions) {
   const tx = guardKind
     ? await guard.guardConfigBatchRequestAndApprove(meta, options)
     : await roles.roleConfigBatchRequestAndApprove(meta, options);
-  const receipt = await mined(client, tx.hash);
+  const receipt = await mined(client, tx.hash, ctx.receiptTimeout);
   return { receipt, outcome: innerOutcome(receipt, ctx.account, ctx.errorAbi) };
 }
 

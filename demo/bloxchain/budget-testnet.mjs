@@ -1,0 +1,62 @@
+// The owner's command for the public testnet (Plan.md task 8). It reads only the BUDGET_*
+// variables, prints only addresses, balances and transaction links, and sends nothing unless
+// BUDGET_SEND=1.
+// Usage:
+//   node demo/bloxchain/budget-testnet.mjs setup   mint and configure an account
+//   node demo/bloxchain/budget-testnet.mjs run     the three payment outcomes on that account
+// Needs `forge build` in contracts/. The variables are listed in testnet-config.mjs.
+import {
+  runBudgetTestnet,
+  setupBudgetTestnet,
+  walletServiceEnv,
+} from './testnet-budget.mjs';
+import { testnetConfigFromEnv } from './testnet-config.mjs';
+
+const print = (line) => process.stdout.write(`${line}\n`);
+const show = (value) =>
+  print(
+    JSON.stringify(
+      value,
+      (_, v) => (typeof v === 'bigint' ? v.toString() : v),
+      2
+    )
+  );
+
+async function main(step) {
+  const config = testnetConfigFromEnv(process.env, step);
+  const result =
+    step === 'setup'
+      ? await setupBudgetTestnet(config, { log: print })
+      : await runBudgetTestnet(config, { log: print });
+  show(result.plan);
+  if (!result.sent) {
+    print('Checked only; nothing was sent. Set BUDGET_SEND=1 to send.');
+    return;
+  }
+  print(`Recorded in ${config.recordPath}`);
+  if (step === 'setup') {
+    print('Wallet service settings (no keys):');
+    for (const line of walletServiceEnv(result.record, config.rpcUrl)) {
+      print(line);
+    }
+  } else {
+    print(
+      `Not sent, refused before sending: ${JSON.stringify(result.run.notSent)}`
+    );
+  }
+}
+
+const step = process.argv[2];
+if (step !== 'setup' && step !== 'run') {
+  console.error('Usage: node demo/bloxchain/budget-testnet.mjs setup|run');
+  process.exitCode = 2;
+} else {
+  try {
+    await main(step);
+  } catch (error) {
+    // The message only: a viem error's details can carry the request, not the keys, but the
+    // message is all the owner needs.
+    console.error(`${step} failed: ${error.shortMessage ?? error.message}`);
+    process.exitCode = 1;
+  }
+}

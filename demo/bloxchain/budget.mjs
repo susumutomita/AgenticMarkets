@@ -5,12 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ALL_ERROR_ABI,
+  BasicFactory,
   EngineBlox,
   encodeAddTargetToWhitelist,
   encodeAddWallet,
   encodeCreateRole,
   encodeRegisterFunction,
   explainError,
+  GAS_ENVELOPE,
   GUARD_CONTROLLER_FUNCTION_SELECTORS as GC,
   GuardConfigActionType,
   GuardController,
@@ -26,17 +28,21 @@ import {
   keccak256,
   maxUint256,
   parseAbiParameters,
+  parseEventLogs,
+  parseUnits,
   toFunctionSelector,
   toHex,
 } from 'viem';
 import {
+  BATCH_OVERHEAD_GAS,
+  GUARD_BATCH_GAS,
   grant,
   innerOutcome,
   metaSigner,
   ownerBatch,
   SEND_GAS,
 } from './account-kit.mjs';
-import { mined } from './governed.mjs';
+import { artifact, mined } from './governed.mjs';
 
 const PAY = 'pay(address,uint256,bytes32)';
 const PAY_LARGE = 'payLarge(address,uint256,bytes32)';
@@ -53,6 +59,25 @@ export const approverRole = keccak256(toHex(APPROVER_ROLE_NAME));
 const paymentOperation = keccak256(toHex('BUDGET_PAYMENT'));
 const allowanceOperation = keccak256(toHex('BUDGET_ALLOWANCE'));
 const CALL_GAS = 200_000n;
+
+export const ONE_DAY = 86_400n;
+/** DemoToken has 6 decimals, like USDC. */
+export const usd = (value) => parseUnits(value, 6);
+/** The demo's rules: up to 100 DUSD a payment and 150 DUSD a day without approval. */
+export const DEMO_RULES = {
+  paymentCap: usd('100'),
+  periodCap: usd('150'),
+  period: ONE_DAY,
+};
+/**
+ * Gas limits the relay commits to in configureBudgetAccount: one guard batch, four role batches
+ * and the allowance. A wallet needs gas limit times fee in its balance before each send.
+ */
+export const SETUP_RELAY_GAS =
+  GUARD_BATCH_GAS +
+  BATCH_OVERHEAD_GAS +
+  4n * (GAS_ENVELOPE.roleConfigBatch + BATCH_OVERHEAD_GAS) +
+  SEND_GAS;
 
 const compiled = (name) =>
   JSON.parse(
@@ -84,10 +109,93 @@ export function orderIdFrom(label) {
   return isHex(label) && label.length === 66 ? label : keccak256(toHex(label));
 }
 
+async function deployContract(client, wallet, code, args, timeout) {
+  const tx = await wallet.deployContract({
+    abi: code.abi,
+    bytecode: code.bytecode.object,
+    args,
+  });
+  const receipt = await mined(client, tx, timeout);
+  assert.ok(receipt.contractAddress, `No contract address in ${tx}`);
+  return { address: receipt.contractAddress, tx, block: receipt.blockNumber };
+}
+
+/**
+ * Mints an account from `factory` for the owner (the wallet that sends), then deploys DemoToken,
+ * whose whole supply the account holds, and a Budget for the account. Nothing is configured yet.
+ * `onTx(step, hash)` hears each transaction once it is mined.
+ */
+export async function deployBudget({
+  client,
+  chain,
+  ownerWallet,
+  factory,
+  mintGas,
+  relay,
+  recovery,
+  merchants,
+  supply,
+  rules = DEMO_RULES,
+  receiptTimeout,
+  onTx = () => undefined,
+}) {
+  const owner = ownerWallet.account.address;
+  const minter = new BasicFactory(client, ownerWallet, factory, chain, mintGas);
+  const clone = await minter.cloneBlox(
+    {
+      initialOwner: owner,
+      broadcaster: relay,
+      recovery,
+      timeLockPeriodSec: ONE_DAY,
+    },
+    { from: owner }
+  );
+  const minted = await mined(client, clone.hash, receiptTimeout);
+  onTx('mint', clone.hash);
+  const [event] = parseEventLogs({
+    abi: artifact('BasicFactory').abi,
+    eventName: 'BloxCloned',
+    logs: minted.logs,
+  });
+  const account = event?.args.clone;
+  assert.ok(account, 'Factory mint did not emit a clone');
+  const token = await deployContract(
+    client,
+    ownerWallet,
+    tokenCode,
+    [account, supply],
+    receiptTimeout
+  );
+  onTx('token', token.tx);
+  const budget = await deployContract(
+    client,
+    ownerWallet,
+    budgetCode,
+    [
+      account,
+      token.address,
+      rules.paymentCap,
+      rules.periodCap,
+      rules.period,
+      merchants,
+    ],
+    receiptTimeout
+  );
+  onTx('budget', budget.tx);
+  return {
+    account,
+    token: token.address,
+    budget: budget.address,
+    fromBlock: budget.block,
+    txs: { mint: clone.hash, token: token.tx, budget: budget.tx },
+  };
+}
+
 /**
  * The context the payment steps use. `relay` is a wallet client for the account's broadcaster,
  * absent in a process that only signs decisions;
  * `signers` holds only the keys this process may sign with (owner, agent, approver).
+ * `receiptTimeout` (ms) bounds each wait for a receipt; a public RPC may need more than 30 s.
  */
 export function budgetContext({
   client,
@@ -99,6 +207,7 @@ export function budgetContext({
   budget,
   token,
   signers = {},
+  receiptTimeout,
 }) {
   const ctx = {
     client,
@@ -108,6 +217,7 @@ export function budgetContext({
     account,
     budget,
     token,
+    receiptTimeout,
     errorAbi,
     guard: new GuardController(client, relay, account, chain),
     roles: new RuntimeRBAC(client, relay, account, chain),
@@ -350,7 +460,7 @@ async function relay(ctx, functionName, meta) {
     return { status: 'REVERTED', error: explained.errorName };
   }
   const hash = await ctx.relay.writeContract(request);
-  const receipt = await mined(ctx.client, hash);
+  const receipt = await mined(ctx.client, hash, ctx.receiptTimeout);
   return { tx: hash, ...innerOutcome(receipt, ctx.account, ctx.errorAbi) };
 }
 
@@ -387,7 +497,7 @@ export async function requestHold(ctx, payment) {
     paymentOperation,
     { from: ctx.relay.account.address, gas: SEND_GAS }
   );
-  const receipt = await mined(ctx.client, tx.hash);
+  const receipt = await mined(ctx.client, tx.hash, ctx.receiptTimeout);
   const txId = txIdFromReceipt(receipt, { address: ctx.account });
   const hold = await readHold(ctx, txId);
   assert.equal(hold.status, 'PENDING');

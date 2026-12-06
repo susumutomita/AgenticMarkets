@@ -75,11 +75,8 @@ function linkedCode({ bytecode, linkReferences }, addresses) {
   return `0x${code}`;
 }
 
-export async function mined(client, hash) {
-  const receipt = await client.waitForTransactionReceipt({
-    hash,
-    timeout: 30_000,
-  });
+export async function mined(client, hash, timeout = 30_000) {
+  const receipt = await client.waitForTransactionReceipt({ hash, timeout });
   assert.equal(receipt.status, 'success', hash);
   return receipt;
 }

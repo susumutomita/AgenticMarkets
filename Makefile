@@ -119,12 +119,12 @@ demo:
 	node demo/server.mjs
 
 demo_test:
-	node --test demo/market.test.mjs demo/browser-market.test.mjs demo/bloxchain/wallet-service.test.mjs
+	node --test demo/market.test.mjs demo/browser-market.test.mjs demo/bloxchain/wallet-service.test.mjs demo/bloxchain/testnet-config.test.mjs
 
 contract_test:
 	cd contracts && forge test
 
-.PHONY: demo_governed governed_test investigate_b budget_local wallet_local
+.PHONY: demo_governed governed_test investigate_b budget_local wallet_local budget_fork budget_testnet_setup budget_testnet_run
 demo_governed:
 	node demo/server.mjs --governed
 
@@ -144,3 +144,17 @@ budget_local:
 # ウォレットサービス (HTTP API) を、ローカルの Anvil に対して HTTP で通す。前提は budget_local と同じ。
 wallet_local:
 	node demo/bloxchain/run-wallet-local.mjs
+
+# 公開テストネット用のスクリプトを、そのテストネットを複製したローカルの Anvil で通す。公開ネットワークには
+# 何も送らない。前提は forge build と `anvil --fork-url https://sepolia.base.org --host 127.0.0.1 --port 8545`。
+budget_fork:
+	node demo/bloxchain/run-budget-fork.mjs base-sepolia
+
+# 公開テストネットに予算口座を作る (持ち主が自分の鍵で実行する)。既定では確認だけで、BUDGET_SEND=1 のときだけ送る。
+# 変数は demo/bloxchain/testnet-config.mjs にある。
+budget_testnet_setup:
+	node demo/bloxchain/budget-testnet.mjs setup
+
+# 公開テストネットの口座で、3 通りの結果を送る。budget_testnet_setup の記録を読む。既定では確認だけである。
+budget_testnet_run:
+	node demo/bloxchain/budget-testnet.mjs run

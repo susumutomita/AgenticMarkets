@@ -102,9 +102,74 @@ A を選びました。B では、失敗が分かっている支払いにも中�
 
 サービスは状態を持ちません。支払いの状態は口座の記録から、レシートは `Budget` のイベントから読みます。Bot ができるまでは、保留の通知をサービスのログに出します。
 
+## 公開テストネット
+
+タスク 8 のスクリプトです (2026-12-06)。持ち主が自分の鍵で実行します。口座は公式の `BasicFactory` で作り、`DemoToken` と `Budget` は持ち主の鍵でデプロイします。設定の手順は、ローカルと同じ `configureBudgetAccount` を使います。
+
+| ファイル | 役割 |
+| --- | --- |
+| `demo/bloxchain/testnet-config.mjs` | 環境変数の読み取り、送り先の制限 |
+| `demo/bloxchain/testnet-budget.mjs` | 送る前の確認、口座の作成、3 通りの結果の実行、記録 |
+| `demo/bloxchain/budget-testnet.mjs` | 持ち主が実行するコマンド (`make budget_testnet_setup`、`make budget_testnet_run`) |
+| `demo/bloxchain/run-budget-fork.mjs` | テストネットを複製したローカルの Anvil での確認 (`make budget_fork`) |
+| `demo/bloxchain/wallet-outcomes.mjs` | 3 通りの結果を HTTP 経由で通す手順。ローカルとテストネットで共有する |
+
+### 送り先
+
+送り先は Base Sepolia、Sepolia、OP Sepolia、Arbitrum Sepolia の 4 つに限りました。公式のアドレスのファイルにはメインネットも載っているので、ファイルにあるだけでは受け付けません。RPC が返すチェイン ID と、公式のコントラクトのコードがあることも、送る前に確かめます。
+
+デフォルトは Base Sepolia にしました。どちらのフォークでも同じように通り、使うガスもほぼ同じでした。違いはブロックの間隔です。2026-12-06 に直近の 100 ブロックで測ると、Base Sepolia は平均 0.2 秒、Sepolia は平均 14 秒でした。支払いの実行の 9 件を待つ時間が、動画で短く済みます。Sepolia の ETH のほうが手に入りやすければ、`BUDGET_NETWORK=sepolia` で同じ手順が使えます。
+
+### 送るまでの確認
+
+- `BUDGET_SEND=1` がないときは、確認だけを行い、何も送らない。
+- 持ち主と中継の残高を、送るときのガスの上限、今の手数料の上限、余裕の 2 倍の積と比べる。足りなければ、最初の送信の前に止める。
+- 役割のアドレスがすべて違うことを確かめる。1 つの鍵に 2 つの役割を持たせない。
+- 記録のファイルがすでにあれば、作成を始めない。作成を流し直すと、新しい口座ができるためである。
+- 支払いの実行では、渡された鍵のアドレスが記録の役割と一致することを確かめる。
+
+### 鍵と記録
+
+鍵は環境変数で受け取り、形を確かめてから使います。エラーの文言に鍵の値は入れず、コマンドはエラーのメッセージだけを出します。記録 (`demo/bloxchain/deployments/<ネットワーク>.json`) には、アドレス、ルール、トランザクションのハッシュだけを書きます。鍵は書きません。
+
+支払いの実行では、上限内の支払いを 10 DUSD にしました。期間の上限は 1 日 150 DUSD なので、同じ日に何度か流し直せます。注文番号には実行の時刻を入れ、2 回目の実行が `OrderAlreadySettled` にならないようにしました。`DemoToken` の発行量は 100 万 DUSD です。
+
+口座が送信の前に拒否した 2 件は、トランザクションがありません。エージェントのトークンでの決定 (403) と、エージェントが署名した承認 (`SignerNotAuthorized`) です。記録では `notSent` に分け、チェイン上の証拠とは書きません。
+
+### フォークでの確認
+
+公開ネットワークには何も送らず、Anvil の `--fork-url` で Base Sepolia と Sepolia を複製して確かめました (2026-12-06)。複製したチェインには公式のコントラクトのコードがあり、口座の作成から 3 通りの結果まで通りました。調査 B では自前でデプロイしたコントラクトを使っていたので、公式のデプロイで確かめたのはこれが初めてです。
+
+| 送り手 | 送った数 | 使ったガス (Base Sepolia) | 使ったガス (Sepolia) |
+| --- | --- | --- | --- |
+| 持ち主 | 3 (作成、`DemoToken`、`Budget`) | 17,799,464 | 17,799,452 |
+| 中継 | 15 (設定 6、支払いの実行 9) | 14,075,216 | 14,075,200 |
+
+同じ日に公開の RPC から読んだガス価格は、Base Sepolia が 0.006 gwei、Sepolia が約 0.001 gwei でした。この価格では、どちらも 0.001 ETH に届きません。Anvil は OP スタックの L1 データ手数料を計算しないので、Base Sepolia では上乗せがあります。公開の RPC には、捨てる鍵で確認だけも行いました。必要な残高は、持ち主が 0.00032 ETH、中継が 0.00021 ETH と表示されました。
+
+### 持ち主の手順
+
+1. 鍵を 6 つ用意する。持ち主と中継は ETH が要る。エージェントと承認役は ETH は要らないが、鍵を使う。回収役と店はアドレスだけでよい。Foundry があれば `cast wallet new` で作れる。
+2. 持ち主と中継のアドレスに、faucet で Base Sepolia の ETH を入れる。今の手数料では 0.005 ETH ずつあれば足りる。
+3. 鍵をシェルの履歴に残さないように読み込み、確認だけを実行する。
+
+```bash
+export BUDGET_NETWORK=base-sepolia
+read -rs BUDGET_OWNER_KEY && export BUDGET_OWNER_KEY
+read -rs BUDGET_RELAY_KEY && export BUDGET_RELAY_KEY
+export BUDGET_AGENT=0x... BUDGET_APPROVER=0x... BUDGET_RECOVERY=0x... BUDGET_MERCHANT=0x...
+make budget_testnet_setup
+```
+
+4. 表示された残高と必要額を見てから、`BUDGET_SEND=1 make budget_testnet_setup` で送る。記録が `demo/bloxchain/deployments/base-sepolia.json` にできる。
+5. エージェントと承認役の鍵を同じように読み込み (`BUDGET_AGENT_KEY`、`BUDGET_APPROVER_KEY`)、`make budget_testnet_run` で確認してから、`BUDGET_SEND=1 make budget_testnet_run` で送る。
+6. `unset BUDGET_OWNER_KEY BUDGET_RELAY_KEY BUDGET_AGENT_KEY BUDGET_APPROVER_KEY` で鍵を消す。記録には鍵がないので、リポジトリに入れてよい。
+
 ## 検証
 
 - `contracts/` で `forge test`。`Budget` と `DemoToken` は、テストがすべての行と分岐を通る (`forge coverage`)。
 - ローカルの Anvil で `make budget_local`。3 通りの結果と、上の表の口座側の拒否を確かめる。
 - `node --test demo/bloxchain/wallet-service.test.mjs`。チェインを test double にして、経路、認証、入力の検査、エラーの返し方を確かめる。`wallet-service.mjs` のすべての行と分岐を通る。
 - ローカルの Anvil で `make wallet_local`。HTTP 経由で 3 通りの結果を通す。
+- `node --test demo/bloxchain/testnet-config.test.mjs`。送り先の制限、`BUDGET_SEND` の扱い、鍵とアドレスの検査を確かめる。
+- テストネットを複製したローカルの Anvil で `make budget_fork`。公式のコントラクトで、口座の作成から 3 通りの結果までを通す。資金がないときに送らないこと、記録の上書きを拒むこと、鍵の取り違えを拒むことも確かめる。

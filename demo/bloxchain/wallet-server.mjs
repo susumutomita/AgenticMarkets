@@ -32,8 +32,12 @@ export async function startWalletServer(
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [config.rpcUrl] } },
   });
+  // A public RPC drops calls now and then; config.retryCount lets the testnet run retry them.
   const transport = () =>
-    http(config.rpcUrl, { retryCount: 0, timeout: 20_000 });
+    http(config.rpcUrl, {
+      retryCount: config.retryCount ?? 0,
+      timeout: 20_000,
+    });
   const client = createPublicClient({ chain, transport: transport() });
   const actualChainId = await client.getChainId();
   if (actualChainId !== config.chainId) {
@@ -55,6 +59,7 @@ export async function startWalletServer(
     budget: config.budget,
     token: config.token,
     signers: { agent: privateKeyToAccount(config.agentKey) },
+    receiptTimeout: config.receiptTimeout,
   });
   const server = createServer(
     createWalletService({
