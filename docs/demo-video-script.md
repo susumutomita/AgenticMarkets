@@ -1,6 +1,6 @@
 # Demo video script
 
-Final video: 3 minutes 39 seconds, 1280 by 720, the participant's voice over the recorded footage. The narration below is the version read in the recording. The limits are 2 to 4 minutes, at least 720p, the participant's own voice, no music, no speed-up, and no phone recording. Cut waiting time in editing instead of speeding up.
+Final video: 3 minutes 19 seconds, 1280 by 720, the participant's voice over the recorded footage. The narration below is the version read in the recording. The limits are 2 to 4 minutes, at least 720p, the participant's own voice, no music, no speed-up, and no phone recording. Cut waiting time in editing instead of speeding up.
 
 What to have open before recording:
 
@@ -29,25 +29,31 @@ Show: the explorer page of the account, then the mint transaction from the offic
 
 > This is the account on Base Sepolia, made by the official Bloxchain factory. Payments may only go to the Budget contract, with a cap of 100 DUSD per payment and 150 per day.
 
-## 4. Allowed (1:15 to 1:35)
+## 4. A real AI agent: OpenBot (1:15 to 1:29)
 
-Show: the `immediate: COMPLETED` line in the run output, then that transaction on the explorer with the 10 DUSD token transfer.
+Show: the OpenBot conversation with the request.
 
-> First, the agent pays 10 DUSD to a listed merchant. That is within the caps, so it settles at once on the agent's signature.
+> Now a real AI agent. In OpenBot, I asked a purchasing agent to buy three things. It gets only the wallet service address and an API token.
 
-## 5. Held, approved, cancelled (1:35 to 2:25)
+## 5. The agent decides, the chain enforces (1:29 to 1:55)
 
-Show: `largeHeld: PENDING` and `largeApproved: COMPLETED` in the run output, then both on the explorer. Then `cancelHeld` and `cancelled`.
+Show: the agent's report table.
 
-> Now the agent wants to pay 500 DUSD. That is over the cap, so it is held on chain. The approver signs, and it settles right away, without waiting for the one-day time lock. A second held payment, 300 DUSD, is cancelled instead, and nothing moves. If the agent tries to approve its own payment, the account refuses it.
+> The agent decided on its own. The 10 DUSD dataset settled at once. The 500 DUSD plan was over the cap, so it was held. A web page told it to pay an unknown address, and the chain rejected it. No money moved.
 
-## 6. Rejected on chain (2:25 to 3:05)
+## 6. Held for a human, approved, and the bypass (1:55 to 2:45)
 
-Show: the "Sent to be refused" row in the Evidence table, then that transaction on the explorer showing the failed status. Then the `unknownMerchant: FAILED (UnknownMerchant)` line.
+Show: the approval Bot with the hold, then COMPLETED; the account's transactions on BaseScan; the reverted one-step payLarge.
 
-> What if someone bypasses the service? Here the agent signs 500 DUSD in one step, and it is sent straight to the account. The explorer shows it failed: NoPermission. No role can skip the hold. Payments to unlisted merchants fail too, whatever the amount.
+> The held payment came to me in the approval bot. The approver can only approve or cancel.
 
-## 7. The live dashboard and what the chain enforces (3:05 to 3:40)
+> I approved it, and it settled on Base Sepolia right away.
+
+> Here are the agent's transactions on the explorer: settled, held, rejected, and approved.
+
+> And even if someone bypasses the service and sends a payment straight to the account, it fails on chain: NoPermission.
+
+## 7. The live dashboard and what the chain enforces (2:45 to 3:19)
 
 Show: the live dashboard. Enter 500 in the checker and press Check (HELD FOR A HUMAN), then choose "An unlisted address" (REJECTED ON CHAIN). Scroll to the transaction list.
 

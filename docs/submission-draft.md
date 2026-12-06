@@ -26,6 +26,8 @@ Agent Budget Account gives the agent a budget instead of a wallet. The budget is
 
 The agent holds only an API token for a wallet service. The service holds the agent's signing key and the relay key, reads the caps, and either sends the payment or files the hold. The chain does not rely on the service: a 500 DUSD payment signed by the agent and sent straight to the account in one step reverts with NoPermission, because no role can skip the hold.
 
+In the demo, a real OpenBot agent (Claude Haiku 5.5), given only the API token, bought a 10 DUSD dataset (settled at once), a 500 DUSD plan (held until the participant pressed Approve in the approval Bot), and tried to pay an address that a web page asked for (rejected on chain as an unknown merchant). All of it is on Base Sepolia, linked in the README.
+
 **How it's made.**
 
 Contracts. A small Solidity `Budget` contract holds the merchant list, the cap per payment, the cap per day, and refuses an order id that was already settled. `DemoToken` (DUSD) is the test stablecoin. Foundry tests cover every line and branch of both.
@@ -70,9 +72,9 @@ Built with Claude Code; the README lists what AI wrote and what the participant 
 
 ## Not done
 
-- The approval Bot. Held payments are announced in the wallet service's log, and the run script signs decisions with the approver key.
-- The demo shop.
-- An OpenBot agent calling the wallet service. The run script plays the agent through the same HTTP API.
+- A chat approval Bot (Telegram). The approval Bot is a local web page.
+- The demo shop. The agent pays a listed vendor address directly.
+- Running the wallet service and the Bot under a separate OS user from the agent.
 
 ## What is new, what is reused, and AI use
 

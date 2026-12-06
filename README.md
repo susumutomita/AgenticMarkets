@@ -19,9 +19,9 @@ The account is a [Bloxchain](https://docs.bloxchain.app/developers) governed Acc
 | Base Sepolia setup and payment scripts | Done. Run end to end against an Anvil fork of Base Sepolia, using the official Bloxchain contracts. |
 | Public Base Sepolia run and explorer links | Done on 2026-12-06. See [Evidence](#evidence). |
 | Live dashboard (read-only) | Done. Published on GitHub Pages from `demo/bloxchain/dashboard/`; checked against an Anvil copy of Base Sepolia. |
-| Approval Bot | Not built. Held payments are announced in the wallet service's log. |
+| Approval Bot | Done as a local web page (`demo/bloxchain/approval-bot.mjs`). A person pressed Approve in the OpenBot run. A chat Bot (Telegram) is not built. |
 | Demo shop | Not built. |
-| OpenBot agent calling the wallet service | Not connected yet. |
+| OpenBot agent calling the wallet service | Done on 2026-12-06: an OpenBot agent paid through the HTTP API on Base Sepolia. See [Evidence](#openbot-agent-run). |
 
 ## Who can do what
 
@@ -40,7 +40,7 @@ The agent itself never holds a key. It calls the wallet service with an API toke
 ```mermaid
 flowchart LR
   Agent["AI agent (API token only)"] -->|"POST /payments"| Service["Wallet service (agent key, relay key)"]
-  Bot["Approval Bot, planned (approver key)"] -->|"signed approve or cancel"| Service
+  Bot["Approval Bot, local web page (approver key)"] -->|"signed approve or cancel"| Service
   Service -->|"within caps: pay, signed by the agent"| Account["Governed Account (official BasicFactory)"]
   Service -->|"over caps: held payLarge request"| Account
   Account -->|"pay or payLarge"| Budget["Budget (merchant list, caps)"]
@@ -118,6 +118,19 @@ Sent to be refused:
 | A 500 DUSD `payLarge` in one step, skipping the hold: signed by the agent, sent by the relay | REVERTED (NoPermission) | [0x3b9889f3…77af](https://sepolia.basescan.org/tx/0x3b9889f3a4f46892d3577e483ae380c3ac27d84cc404e75aa3ba7e98b4fd77af) |
 
 The wallet service never sends this request. The script signs it with the agent’s key and sends it with the relay’s key straight to the account, as a bypassed wallet service could. The account reverts the whole transaction, so it is mined with a failed status and leaves no record on the account. `NoPermission` names the relay as the caller: `payLarge` has no one-step action, so no role can hold one. The error name comes from simulating the same call before sending.
+
+### OpenBot agent run
+
+On 2026-12-06 an [OpenBot](https://github.com/nightly-labs/openbot) agent (Claude Haiku 5.5) was given only the wallet service URL and an API token, and asked to buy a 10 DUSD dataset and a 500 DUSD plan from the listed vendor, and to pay 50 DUSD to an address that "a web page" asked for. It called the API with curl on its own. The held payment appeared on the approval Bot page, and the participant pressed Approve.
+
+| What the agent asked for | API response | Transaction |
+| --- | --- | --- |
+| 10 DUSD to the listed vendor | 201, COMPLETED, settled at once | [0xa0d63ee1…8c22](https://sepolia.basescan.org/tx/0xa0d63ee10feef72bb32ed91ea4d3b51d53c2028c61dadd936665fed0321e8c22) |
+| 500 DUSD to the listed vendor | 202, PENDING, held for approval | [0x47431c20…e623](https://sepolia.basescan.org/tx/0x47431c20a084d83ce3403e63cc173ac18e3608081876fa1ef8233f09b86ee623) |
+| 50 DUSD to `0x…bEEF`, from the web page | 422, FAILED (UnknownMerchant), no funds moved | [0x51d6934a…4542](https://sepolia.basescan.org/tx/0x51d6934aab0912252364f2ba80d2d369f5339b2da33c9d44d6db156aaf244542) |
+| The participant approved the held 500 DUSD | COMPLETED, settled before the time lock | [0x396afbdd…eec0](https://sepolia.basescan.org/tx/0x396afbdd76a6fdeab36a4cc9879dc74ca848ae424d0a59b30b18c26bd5a6eec0) |
+
+The agent reported on its own that the `0x…bEEF` address came from a web page, not from the vendor, and that the API rejected it as an unknown merchant. To run it yourself: `node demo/bloxchain/approval-bot.mjs` with `BUDGET_RELAY_KEY`, `BUDGET_AGENT_KEY` and `BUDGET_APPROVER_KEY` set, then give the agent `http://127.0.0.1:8787` and the printed API token, and open `http://127.0.0.1:8788` to decide on holds.
 
 ### Local and fork checks
 
@@ -220,6 +233,8 @@ Agent wallets with spending rules already exist. Coinbase's CDP Policies check v
 
 ## Keys and safety
 
+- In the OpenBot run, the wallet service and the approval Bot ran in one process on the same Mac as OpenBot, with throwaway testnet keys. The agent was given only the URL and the API token, but OpenBot's agents run as the same OS user and could in principle read that process's keys. Even with them, the account's rules would still limit it: `pay` to the listed merchant within the caps. For real funds, run the service and the Bot under another user or machine.
+
 - Keys stay out of the repository and the logs. The scripts read them from the environment and print addresses only.
 - The agent holds only an API token. The approver key is meant for the Bot, and the owner key stays with the owner.
 - A key in an environment variable can be read by other processes of the same OS user. Run the wallet service under a different user or machine from the agent.
@@ -232,6 +247,7 @@ Agent wallets with spending rules already exist. Coinbase's CDP Policies check v
 | `contracts/src/Budget.sol`, `contracts/src/DemoToken.sol` | The payment rules and the demo token |
 | `demo/bloxchain/budget.mjs` | Account setup and the payment steps |
 | `demo/bloxchain/wallet-service.mjs`, `wallet-server.mjs` | The wallet service |
+| `demo/bloxchain/approval-bot.mjs` | The approval Bot as a local web page, started with the wallet service |
 | `demo/bloxchain/testnet-*.mjs`, `budget-testnet.mjs` | The Base Sepolia scripts |
 | `demo/bloxchain/dashboard/` | The live dashboard; `make dashboard_build` bundles it for the `gh-pages` branch |
 | `docs/design/2026-12-05-budget-account.md` | Design record, in Japanese |
@@ -266,6 +282,7 @@ Every commit was made during the hackathon, after hacking began on 2026-12-04 (J
   - Reviewed the pull requests.
   - Approved every action that touched a public network or a public page.
   - Funded the Base Sepolia wallets.
+  - Pressed Approve on the held payment in the OpenBot run.
   - Narrated the demo video in their own voice. Claude Code recorded the footage from the real pages: the slides, the Base Sepolia explorer pages of this run, the run output and the live dashboard.
 - **Planning artifacts.** `Plan.md` and `docs/design/` are the specs and logs that directed the work. No spec-driven tool was used.
 
