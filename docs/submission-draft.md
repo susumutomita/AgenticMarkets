@@ -90,6 +90,6 @@ The script is in `docs/demo-video-script.md`. Requirements: 2 to 4 minutes, at l
 - [x] Fast-forward `main` to the submission branch, keeping the commit history.
 - [x] Create the project on the dashboard.
 - [x] Run the Base Sepolia setup, the payments and the refused request, and add the generated table to the README.
-- [ ] Record the video and upload it on the dashboard.
+- [x] Record the video and upload it on the dashboard (3:26, with the live OpenBot run).
 - [x] Submit the [Bloxchain Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7) with the repository URL and the link to `FEEDBACK.md`.
-- [ ] Fill in the dashboard form from this file, select the ParticleCS prize, and submit.
+- [x] Fill in the dashboard form from this file, select the ParticleCS prize, and submit (submitted on 2026-12-06 for the finalist and ParticleCS prizes: https://ethglobal.com/showcase/agent-budget-account-v33a2).
