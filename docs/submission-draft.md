@@ -46,7 +46,7 @@ Built with Claude Code; the README lists what AI wrote and what the participant 
 
 **Feedback.** See [FEEDBACK.md](https://github.com/susumutomita/AgenticMarkets/blob/main/FEEDBACK.md). In short: signed approval before the time lock is powerful but undocumented; outer success with inner failure is easy to misread on an explorer; amount limits need their own contract; the guard batch gas envelope covers small batches only.
 
-**Builder Feedback Form.** Submitted with the repository URL and the link to `FEEDBACK.md` (to be confirmed before submitting).
+**Builder Feedback Form.** Submitted on 2026-12-06 with the repository URL and the link to `FEEDBACK.md`.
 
 ## Bloxchain Builder Feedback Form
 
@@ -89,5 +89,5 @@ The script is in `docs/demo-video-script.md`. Requirements: 2 to 4 minutes, at l
 - [x] Create the project on the dashboard.
 - [x] Run the Base Sepolia setup, the payments and the refused request, and add the generated table to the README.
 - [ ] Record the video and upload it on the dashboard.
-- [ ] Submit the [Bloxchain Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7) with the repository URL and the link to `FEEDBACK.md`.
+- [x] Submit the [Bloxchain Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7) with the repository URL and the link to `FEEDBACK.md`.
 - [ ] Fill in the dashboard form from this file, select the ParticleCS prize, and submit.
