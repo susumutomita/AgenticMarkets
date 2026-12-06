@@ -20,4 +20,4 @@ Each point says where we saw it: local Anvil with the npm artifacts, an Anvil fo
 - **Simulating from the relay** (local Anvil). The same unlisted-target call produced an unrelated permission error until the simulation was sent from the relay address.
 - **Factory lineage in demos**. Printing the factory and the clone event next to the transaction links would make demos easier to verify.
 
-This feedback comes from `@bloxchain/sdk` 2.0.2 and `@bloxchain/contracts` 2.0.0, used on local Anvil, on an Anvil fork of Base Sepolia with the official deployment, and through read-only calls to public RPCs. No transaction has been sent to a public network yet, and the Builder Feedback Form has not been submitted yet.
+This feedback comes from `@bloxchain/sdk` 2.0.2 and `@bloxchain/contracts` 2.0.0, used on local Anvil, on an Anvil fork of Base Sepolia with the official deployment, and on public Base Sepolia, where the account was minted from the official `BasicFactory` and every outcome above was sent on 2026-12-06 (links in the README's Evidence section). The points marked "Base Sepolia fork" held on the public network too.

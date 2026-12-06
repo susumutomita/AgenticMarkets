@@ -184,6 +184,15 @@ Base Sepolia の公開 RPC (`sepolia.base.org`) は、`eth_getLogs` を 200 ブ�
 
 同じ日に公開の RPC から読んだ Base Sepolia のガス価格は、0.006 gwei でした。この価格では、すべての送信を合わせても 0.0002 ETH ほどです。Anvil は OP スタックの L1 データ手数料を計算しないので、実際はこれに上乗せがあります。捨てる鍵で公開の RPC に確認だけを行うと、作成に必要な残高は持ち主が 0.00032 ETH、中継が 0.00021 ETH と表示されました。
 
+### 公開の実行の結果
+
+2026-12-06 に、公開の Base Sepolia で作成、支払い、拒否の依頼まで流しました。鍵は使い捨てのものを作り、持ち主が owner に 0.01 ETH を入れ、そこから relay に 0.003 ETH を分けました。
+
+- 口座 `0xfc6fD1f1E63b66D6334C450817D5c9aE564966B9` を、公式の `BasicFactory` で作った。
+- 支払いの 9 件は、フォークと同じ結果になった。上限内の 10 DUSD は COMPLETED、500 DUSD は保留のあと承認役の署名で COMPLETED、300 DUSD は CANCELLED、未登録の店は FAILED (UnknownMerchant) である。
+- 拒否の依頼は、失敗の状態でブロックに入った (`NoPermission`)。Base Sepolia が revert する送信を入れるかという未確認の点は、この送信については入ると分かった。
+- リンクの表は README の Evidence にあり、コマンドの出力は `docs/evidence/base-sepolia-run.md` にある。記録とログに鍵が入っていないことを確かめた。
+
 ### 持ち主の手順
 
 1. 鍵を 6 つ用意する。持ち主と中継は ETH が要る。エージェントと承認役は ETH は要らないが、鍵を使う。回収役と店はアドレスだけでよい。Foundry があれば `cast wallet new` で作れる。

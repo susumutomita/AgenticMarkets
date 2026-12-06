@@ -17,7 +17,7 @@ The account is a [Bloxchain](https://docs.bloxchain.app/developers) governed Acc
 | `Budget` contract and the governed account setup | Done. Forge tests and local Anvil runs. |
 | Wallet service, the HTTP API the agent calls | Done. Unit tests and local Anvil runs. |
 | Base Sepolia setup and payment scripts | Done. Run end to end against an Anvil fork of Base Sepolia, using the official Bloxchain contracts. |
-| Public Base Sepolia run and explorer links | **Not run yet.** The owner sends it with their own keys. |
+| Public Base Sepolia run and explorer links | Done on 2026-12-06. See [Evidence](#evidence). |
 | Live dashboard (read-only) | Done. Published on GitHub Pages from `demo/bloxchain/dashboard/`; checked against an Anvil copy of Base Sepolia. |
 | Approval Bot | Not built. Held payments are announced in the wallet service's log. |
 | Demo shop | Not built. |
@@ -75,7 +75,49 @@ The demo rules are 100 DUSD per payment and 150 DUSD per day. They are fixed whe
 
 ### Base Sepolia
 
-**Not run yet.** After the owner's run, `make budget_testnet_links` prints the table for this section from `demo/bloxchain/deployments/base-sepolia.json`: the account, `Budget` and `DemoToken` addresses, every setup transaction, each payment with the status the account recorded, and the request sent to be refused.
+Run on 2026-12-06 with the official Bloxchain deployment. `make budget_testnet_links` generated this section from `demo/bloxchain/deployments/base-sepolia.json`; the full command output is in [docs/evidence/base-sepolia-run.md](./docs/evidence/base-sepolia-run.md). The [live dashboard](https://susumutomita.github.io/AgenticMarkets/) reads the same transactions back from the chain.
+
+Network: base-sepolia (chain 84532).
+
+- Governed account: [0xfc6fD1f1…66B9](https://sepolia.basescan.org/address/0xfc6fD1f1E63b66D6334C450817D5c9aE564966B9), minted by the official `BasicFactory` [0xd0B7fb73…8Da8](https://sepolia.basescan.org/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8)
+- `Budget`: [0x472906db…dfab](https://sepolia.basescan.org/address/0x472906dbbe1c9da3bfeb018e04fa40af6e83dfab)
+- `DemoToken` (DUSD): [0x3ecef41c…a878](https://sepolia.basescan.org/address/0x3ecef41c0c732088a7be52959ec791af1e5aa878)
+
+| Setup step | Transaction |
+| --- | --- |
+| Mint the governed account from the official `BasicFactory` | [0x3b1f68d3…25d2](https://sepolia.basescan.org/tx/0x3b1f68d3495e57af0c7563fbd5c90c0911c7eb916a995e05235de6ae30eb25d2) |
+| Deploy `DemoToken` (the account holds the whole supply) | [0x1e455bf0…698c](https://sepolia.basescan.org/tx/0x1e455bf0cdf6cbc0410bdbeb6da7580aa71ee0c77f743be7ec5aa47224ca698c) |
+| Deploy `Budget` (listed merchant, caps, account only) | [0x8d01e529…6b5e](https://sepolia.basescan.org/tx/0x8d01e52913e13c4abb0145f0875242b51d0559e6980a4537f09f1f4253f86b5e) |
+| Register `pay`, `payLarge` and `approve`; whitelist `Budget` and `DemoToken` as their only targets | [0x6339d602…7cec](https://sepolia.basescan.org/tx/0x6339d602f81e28917845b76a5087b485043e431ea5df2810df9a6239b5f77cec) |
+| Create `AGENT_ROLE`; the agent may sign `pay` only | [0x6c3c9ae1…ac5e](https://sepolia.basescan.org/tx/0x6c3c9ae102cbbbb73838098d4e7eb4943477b06cc036a8a1e8dd23350d2cac5e) |
+| Create `APPROVER_ROLE`; the approver may sign approve or cancel on held `payLarge` only | [0xc1955333…fabb](https://sepolia.basescan.org/tx/0xc1955333721d39e796011ae56d095d568b811544f58e199172f22c98609cfabb) |
+| Grant the relay its execute actions | [0x76f02f68…3fff](https://sepolia.basescan.org/tx/0x76f02f68a058359afa36edd10da40db7a9598aa8fd5148200d194caa27093fff) |
+| Grant the owner hold decisions and the allowance | [0x46b74610…1472](https://sepolia.basescan.org/tx/0x46b7461047a5557f1d216f323021b678fa08d750f73ebf5e2fd320c10c3a1472) |
+| Let `Budget` pull DUSD from the account | [0xb735e6ba…421f](https://sepolia.basescan.org/tx/0xb735e6ba072eabcf84cf2b1d774278985f533b63a7181206449d29ba5b59421f) |
+
+Payment run at 2026-12-06T08:50:04.136Z:
+
+| Payment | Recorded by the account | Transaction |
+| --- | --- | --- |
+| Allowed: within both caps, settled on the agent’s signature alone | COMPLETED | [0x185e3c75…bd56](https://sepolia.basescan.org/tx/0x185e3c75d92d67be0cc73f8ac8b5f467e27babc43f8a3a4f2bc9cd1e7069bd56) |
+| Held: 500 DUSD is over the cap, so the relay files it as a held request | PENDING | [0x8f87997b…3de1](https://sepolia.basescan.org/tx/0x8f87997b33c106dcb298d16bc2882bad6ee5ecd0651cfb9c3161144253033de1) |
+| Approved by the approver’s signature, settled before the time lock ends | COMPLETED | [0x65432fc8…60a9](https://sepolia.basescan.org/tx/0x65432fc861e12cf9e9af343aa89fb2767447be38848195dc6bb50cbfae0e60a9) |
+| Held: 300 DUSD | PENDING | [0xa36fb448…2089](https://sepolia.basescan.org/tx/0xa36fb448a4159edab8b86138e90bf974c7f3136836525d376567dd6a226b2089) |
+| Cancelled by the approver’s signature | CANCELLED | [0x68e887cd…fe28](https://sepolia.basescan.org/tx/0x68e887cd7fd9aa30ca67d5cfe3f3b5b3f2ed6fad3be4dea715890112a804fe28) |
+| Held: 200 DUSD | PENDING | [0xaf4fa70f…57ec](https://sepolia.basescan.org/tx/0xaf4fa70fa163b53c4796beefc4ad1c443cf3f612a6937d00c9c6b3631b6b57ec) |
+| Cancelled by the approver after the agent’s own approval was refused | CANCELLED | [0x01eda5c2…73d5](https://sepolia.basescan.org/tx/0x01eda5c2d23f2d99218e8644e5f1239a2eec6b75f11ed0e022494583fb8973d5) |
+| Rejected on chain: 5 DUSD to an unlisted merchant | FAILED (UnknownMerchant) | [0x98f5ea15…efb9](https://sepolia.basescan.org/tx/0x98f5ea153ee8dad86677b9abe268ee04369572ca9069efb371c80174cf53efb9) |
+| Rejected on chain: 500 DUSD to an unlisted merchant, not held for approval | FAILED (UnknownMerchant) | [0x47b3b0d9…e892](https://sepolia.basescan.org/tx/0x47b3b0d9ca79db79fe17c71074a240e8eae5e64be40455d4bebbc8e13780e892) |
+
+The wallet service refused these before sending, so no transaction exists: an approval relayed with the agent’s token (HTTP 403), and an approval signed by the agent (`SignerNotAuthorized`).
+
+Sent to be refused:
+
+| Request | Result | Transaction |
+| --- | --- | --- |
+| A 500 DUSD `payLarge` in one step, skipping the hold: signed by the agent, sent by the relay | REVERTED (NoPermission) | [0x3b9889f3…77af](https://sepolia.basescan.org/tx/0x3b9889f3a4f46892d3577e483ae380c3ac27d84cc404e75aa3ba7e98b4fd77af) |
+
+The wallet service never sends this request. The script signs it with the agent’s key and sends it with the relay’s key straight to the account, as a bypassed wallet service could. The account reverts the whole transaction, so it is mined with a failed status and leaves no record on the account. `NoPermission` names the relay as the caller: `payLarge` has no one-step action, so no role can hold one. The error name comes from simulating the same call before sending.
 
 ### Local and fork checks
 
@@ -148,7 +190,7 @@ read -rs BUDGET_APPROVER_KEY && export BUDGET_APPROVER_KEY
 BUDGET_SEND=1 make budget_testnet_run
 ```
 
-After the payments, send the request that the account refuses. The command refuses to send until a payment run has finished: whether Base Sepolia mines a transaction that reverts is not proven, and one that is never mined may hold the relay's next nonce.
+After the payments, send the request that the account refuses. The command refuses to send until a payment run has finished, because a transaction that reverts and is never mined may hold the relay's next nonce. On 2026-12-06 Base Sepolia mined it as a failed transaction.
 
 ```bash
 BUDGET_SEND=1 make budget_testnet_refuse

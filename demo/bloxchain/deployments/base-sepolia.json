@@ -1,0 +1,112 @@
+{
+  "network": "base-sepolia",
+  "chainId": 84532,
+  "explorer": "https://sepolia.basescan.org",
+  "official": {
+    "factory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+    "implementation": "0xcD82b509a099B69e612eBC8c20bBe9f900b17402",
+    "GuardControllerDefinitions": "0xC3978841885f8C6f7B408B7264C63842d66D0b2C",
+    "RuntimeRBACDefinitions": "0xeBF95EA80E5A5576f49b1458bAbbe5694E01C895"
+  },
+  "complete": true,
+  "roles": {
+    "owner": "0x0023d38A13dF9D0837967103A62786e9e6BB82cD",
+    "relay": "0x01b8294f6004321b870b431a7734A6135C3d0754",
+    "agent": "0xC41f352A32842FFD9D4B03a7EED5A10bDFF2c01C",
+    "approver": "0xfa1F048bc5Ba32493505bE11b70Ab752997ab21B",
+    "recovery": "0x03cfE919b4933783c02C38B55CBa2112c25c295d"
+  },
+  "merchant": "0x88952E66286dFe6a68A28A3410Cb9eFc17eBb52E",
+  "rules": {
+    "paymentCap": "100000000",
+    "periodCap": "150000000",
+    "period": "86400",
+    "supply": "1000000000000"
+  },
+  "setup": [
+    {
+      "step": "mint",
+      "tx": "0x3b1f68d3495e57af0c7563fbd5c90c0911c7eb916a995e05235de6ae30eb25d2"
+    },
+    {
+      "step": "token",
+      "tx": "0x1e455bf0cdf6cbc0410bdbeb6da7580aa71ee0c77f743be7ec5aa47224ca698c"
+    },
+    {
+      "step": "budget",
+      "tx": "0x8d01e52913e13c4abb0145f0875242b51d0559e6980a4537f09f1f4253f86b5e"
+    },
+    {
+      "step": "configure-1",
+      "tx": "0x6339d602f81e28917845b76a5087b485043e431ea5df2810df9a6239b5f77cec"
+    },
+    {
+      "step": "configure-2",
+      "tx": "0x6c3c9ae102cbbbb73838098d4e7eb4943477b06cc036a8a1e8dd23350d2cac5e"
+    },
+    {
+      "step": "configure-3",
+      "tx": "0xc1955333721d39e796011ae56d095d568b811544f58e199172f22c98609cfabb"
+    },
+    {
+      "step": "configure-4",
+      "tx": "0x76f02f68a058359afa36edd10da40db7a9598aa8fd5148200d194caa27093fff"
+    },
+    {
+      "step": "configure-5",
+      "tx": "0x46b7461047a5557f1d216f323021b678fa08d750f73ebf5e2fd320c10c3a1472"
+    },
+    {
+      "step": "allowance",
+      "tx": "0xb735e6ba072eabcf84cf2b1d774278985f533b63a7181206449d29ba5b59421f"
+    }
+  ],
+  "runs": [
+    {
+      "at": "2026-12-06T08:50:04.136Z",
+      "fromBlock": "68125677",
+      "complete": true,
+      "sent": {
+        "immediate": "0x185e3c75d92d67be0cc73f8ac8b5f467e27babc43f8a3a4f2bc9cd1e7069bd56",
+        "largeHeld": "0x8f87997b33c106dcb298d16bc2882bad6ee5ecd0651cfb9c3161144253033de1",
+        "largeApproved": "0x65432fc861e12cf9e9af343aa89fb2767447be38848195dc6bb50cbfae0e60a9",
+        "cancelHeld": "0xa36fb448a4159edab8b86138e90bf974c7f3136836525d376567dd6a226b2089",
+        "cancelled": "0x68e887cd7fd9aa30ca67d5cfe3f3b5b3f2ed6fad3be4dea715890112a804fe28",
+        "agentSignedHeld": "0xaf4fa70fa163b53c4796beefc4ad1c443cf3f612a6937d00c9c6b3631b6b57ec",
+        "agentSignedHoldCancelled": "0x01eda5c2d23f2d99218e8644e5f1239a2eec6b75f11ed0e022494583fb8973d5",
+        "unknownMerchant": "0x98f5ea153ee8dad86677b9abe268ee04369572ca9069efb371c80174cf53efb9",
+        "unknownMerchantLarge": "0x47b3b0d9ca79db79fe17c71074a240e8eae5e64be40455d4bebbc8e13780e892"
+      },
+      "recorded": {
+        "immediate": "COMPLETED",
+        "largeHeld": "PENDING",
+        "largeApproved": "COMPLETED",
+        "cancelHeld": "PENDING",
+        "cancelled": "CANCELLED",
+        "agentSignedHeld": "PENDING",
+        "agentSignedHoldCancelled": "CANCELLED",
+        "unknownMerchant": "FAILED (UnknownMerchant)",
+        "unknownMerchantLarge": "FAILED (UnknownMerchant)"
+      },
+      "notSent": {
+        "agentTokenDecides": 403,
+        "agentSignedApproval": "SignerNotAuthorized"
+      },
+      "merchantReceived": "510000000"
+    }
+  ],
+  "account": "0xfc6fD1f1E63b66D6334C450817D5c9aE564966B9",
+  "token": "0x3ecef41c0c732088a7be52959ec791af1e5aa878",
+  "budget": "0x472906dbbe1c9da3bfeb018e04fa40af6e83dfab",
+  "fromBlock": "68125605",
+  "refusals": [
+    {
+      "at": "2026-12-06T08:50:27.056Z",
+      "step": "agentSkipsHold",
+      "complete": true,
+      "tx": "0x3b9889f3a4f46892d3577e483ae380c3ac27d84cc404e75aa3ba7e98b4fd77af",
+      "result": "REVERTED (NoPermission)",
+      "caller": "0x01b8294f6004321b870b431a7734A6135C3d0754"
+    }
+  ]
+}
