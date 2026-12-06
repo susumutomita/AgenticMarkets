@@ -266,7 +266,7 @@ Every commit was made during the hackathon, after hacking began on 2026-12-04 (J
   - Reviewed the pull requests.
   - Approved every action that touched a public network or a public page.
   - Funded the Base Sepolia wallets.
-  - Recorded the demo video.
+  - Narrated the demo video in their own voice. Claude Code recorded the footage from the real pages: the slides, the Base Sepolia explorer pages of this run, the run output and the live dashboard.
 - **Planning artifacts.** `Plan.md` and `docs/design/` are the specs and logs that directed the work. No spec-driven tool was used.
 
 ## License
